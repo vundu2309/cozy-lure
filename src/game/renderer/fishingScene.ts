@@ -185,24 +185,24 @@ export function renderFishingScene(
     }
   }
 
-  // 4. First-person Rod transform & exact tip anchor (for rod_fpv.png)
+  // 4. True Two-Handed First-Person Rod transform & exact tip anchor (for 540x460 rod_fpv.png)
   const rodImg = getSpriteSource('rod_fpv');
   const rodFlex =
     state.phase === 'REELING' || state.phase === 'BITE'
-      ? Math.sin(state.timeSec * 22) * 10 + 26
+      ? Math.sin(state.timeSec * 22) * 10 + 22
       : state.phase === 'CASTING'
         ? state.castProgress < 0.25
-          ? 22
-          : -20
-        : -state.rodTwitch * 18;
+          ? 24
+          : -22
+        : -state.rodTwitch * 16;
 
-  const rodAnchorX = 540 + state.rodTiltX * 32;
-  const rodAnchorY = 960;
-  const rodAngle = state.rodTiltX * 0.12 + rodFlex * 0.005;
+  const rodAnchorX = 270 + state.rodTiltX * 26;
+  const rodAnchorY = 968 + Math.max(0, rodFlex * 0.35);
+  const rodAngle = state.rodTiltX * 0.08 + rodFlex * 0.002;
 
-  // Tip eyelet offset inside 360x480 rod_fpv sprite drawn at (-360, -456)
-  const tipLocalX = -354;
-  const tipLocalY = -374 + rodFlex * 0.55;
+  // Tip eyelet offset inside 572x487 drawn at (-286, -460)
+  const tipLocalX = -40;
+  const tipLocalY = -455 + rodFlex * 0.25;
   const cosA = Math.cos(rodAngle);
   const sinA = Math.sin(rodAngle);
   const rodTipX = rodAnchorX + tipLocalX * cosA - tipLocalY * sinA;
@@ -296,11 +296,11 @@ export function renderFishingScene(
     ctx.globalAlpha = 1;
   }
 
-  // 7. Foreground First-Person Hand + Fishing Rod
+  // 7. Foreground Two-Handed First-Person POV Fishing Rod
   ctx.save();
   ctx.translate(rodAnchorX, rodAnchorY);
   ctx.rotate(rodAngle);
-  ctx.drawImage(rodImg, -360, -456, 360, 480);
+  ctx.drawImage(rodImg, -286, -460, 572, 487);
   ctx.restore();
 
   // 8. Animated Gesture Swipe Hint (zero text)

@@ -84,8 +84,8 @@ async function processAsset(asset) {
       const r = rgba[i];
       const g = rgba[i + 1];
       const b = rgba[i + 2];
-      // Remove isolated pale-pink/white Gemini corner sparkle without clipping foreground artwork
-      if (x >= sparkleStartX && y >= sparkleStartY && r > 190 && b > 190 && g > 130) {
+      // Remove isolated pale Gemini corner sparkle when it sits in magenta background (never punch holes in opaque sleeves)
+      if (asset.key !== 'rod_fpv' && x >= sparkleStartX && y >= sparkleStartY && r > 190 && b > 190 && g > 130) {
         rgba[i + 3] = 0;
         continue;
       }
@@ -104,6 +104,7 @@ async function processAsset(asset) {
     .resize(asset.width, asset.height, {
       kernel: sharp.kernel.lanczos3,
       fit: 'contain',
+      position: asset.key === 'rod_fpv' ? 'south' : 'centre',
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     })
     .png()

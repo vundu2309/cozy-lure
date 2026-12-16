@@ -60,10 +60,10 @@
     {
       "key": "rod_fpv",
       "outputPath": "public/assets/rod_fpv.png",
-      "width": 360,
-      "height": 480,
+      "width": 540,
+      "height": 460,
       "chromaKey": true,
-      "prompt": "First-person right hand gripping cork handle of fishing rod..."
+      "prompt": "True first-person POV both hands gripping rod and spinning reel crank..."
     },
     {
       "key": "fish_climbing_perch",

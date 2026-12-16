@@ -17,7 +17,7 @@ export const ASSET_MANIFEST: AssetManifestEntry[] = [
   { key: 'prop_backpack', path: '/assets/prop_backpack.png', width: 192, height: 192, category: 'prop', generated: true, fallback: 'procedural' },
   { key: 'prop_tank', path: '/assets/prop_tank.png', width: 192, height: 192, category: 'prop', generated: true, fallback: 'procedural' },
   { key: 'prop_map_sign', path: '/assets/prop_map_sign.png', width: 192, height: 192, category: 'prop', generated: true, fallback: 'procedural' },
-  { key: 'rod_fpv', path: '/assets/rod_fpv.png', width: 360, height: 480, category: 'rod', generated: true, fallback: 'procedural' },
+  { key: 'rod_fpv', path: '/assets/rod_fpv.png', width: 540, height: 460, category: 'rod', generated: true, fallback: 'procedural' },
 
   { key: 'fish_climbing_perch', path: '/assets/fish_climbing_perch.png', width: 256, height: 128, category: 'fish', generated: true, fallback: 'procedural' },
   { key: 'fish_striped_snakehead', path: '/assets/fish_striped_snakehead.png', width: 256, height: 128, category: 'fish', generated: true, fallback: 'procedural' },
