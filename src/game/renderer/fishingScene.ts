@@ -106,7 +106,9 @@ export function renderFishingScene(
     ctx.stroke();
   }
 
-  // 4. Rod tip anchor (foreground bottom-right)
+  // 4. Rod tip anchor (foreground bottom-right, aligned to rod_fpv sprite)
+  const rodImg = getSpriteSource('rod_fpv');
+  const usingRealRod = rodImg instanceof HTMLImageElement;
   const rodBend =
     state.phase === 'REELING' || state.phase === 'BITE'
       ? Math.sin(state.timeSec * 18) * 3 + 8
@@ -115,8 +117,12 @@ export function renderFishingScene(
         : 0;
   const rodBaseX = Math.round(118 + state.rodTiltX * 14);
   const rodBaseY = 236;
-  const rodTipX = Math.round(rodBaseX - 18 + state.rodTiltX * 10);
-  const rodTipY = Math.round(rodBaseY - 40 + rodBend);
+  const rodTipX = usingRealRod
+    ? Math.round(rodBaseX - 10 + state.rodTiltX * 8)
+    : Math.round(rodBaseX - 18 + state.rodTiltX * 10);
+  const rodTipY = usingRealRod
+    ? Math.round(244 + rodBend * 0.8)
+    : Math.round(rodBaseY - 40 + rodBend);
 
   // 5. Flying lure during CASTING or water lure during RETRIEVING / BITE / REELING
   const lureDef = getLureById(state.lureId);
@@ -171,7 +177,6 @@ export function renderFishingScene(
   }
 
   // 6. Foreground first-person fishing rod (large foreground object)
-  const rodImg = getSpriteSource('rod_fpv');
   ctx.save();
   ctx.translate(rodBaseX + 16, 320);
   ctx.rotate((state.rodTiltX * 0.14) + (rodBend * 0.015));

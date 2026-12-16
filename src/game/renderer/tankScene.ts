@@ -89,13 +89,15 @@ export function renderTankScene(
   const bg = getSpriteSource('tank_bg');
   ctx.drawImage(bg, 0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-  // Back-layer aquatic plants (smaller, paler)
-  const backPlants = [24, 72, 140];
-  for (const pxPos of backPlants) {
-    const sway = Math.round(Math.sin(timeSec * 1.4 + pxPos) * 1.5);
-    ctx.fillStyle = 'rgba(42, 110, 92, 0.65)';
-    ctx.fillRect(pxPos + sway, 206, 3, 44);
-    ctx.fillRect(pxPos - 2 + sway, 218, 7, 4);
+  const usingProceduralBg = !(bg instanceof HTMLImageElement);
+  if (usingProceduralBg) {
+    const backPlants = [24, 72, 140];
+    for (const pxPos of backPlants) {
+      const sway = Math.round(Math.sin(timeSec * 1.4 + pxPos) * 1.5);
+      ctx.fillStyle = 'rgba(42, 110, 92, 0.65)';
+      ctx.fillRect(pxPos + sway, 206, 3, 44);
+      ctx.fillRect(pxPos - 2 + sway, 218, 7, 4);
+    }
   }
 
   // 2. Depth-sorted fish swimmers (back z=0 small/tinted -> front z=1 large/crisp)
@@ -133,13 +135,15 @@ export function renderTankScene(
     ctx.restore();
   }
 
-  // 3. Front-layer vibrant plants & rising bubbles (larger, crisp)
-  const frontPlants = [18, 152];
-  for (const pxPos of frontPlants) {
-    const sway = Math.round(Math.sin(timeSec * 1.8 + pxPos) * 2);
-    ctx.fillStyle = '#3f9966';
-    ctx.fillRect(pxPos + sway, 192, 5, 68);
-    ctx.fillRect(pxPos - 3 + sway, 208, 11, 5);
+  // 3. Front-layer plants (procedural fallback only) & rising bubbles
+  if (usingProceduralBg) {
+    const frontPlants = [18, 152];
+    for (const pxPos of frontPlants) {
+      const sway = Math.round(Math.sin(timeSec * 1.8 + pxPos) * 2);
+      ctx.fillStyle = '#3f9966';
+      ctx.fillRect(pxPos + sway, 192, 5, 68);
+      ctx.fillRect(pxPos - 3 + sway, 208, 11, 5);
+    }
   }
 
   for (let b = 0; b < 7; b += 1) {
