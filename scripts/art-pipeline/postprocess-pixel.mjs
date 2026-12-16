@@ -75,17 +75,21 @@ async function processAsset(asset) {
     .toBuffer({ resolveWithObject: true });
 
   const rgba = Buffer.from(data);
-  const sparkleStartX = Math.floor(info.width * 0.85);
-  const sparkleStartY = Math.floor(info.height * 0.85);
+  const sparkleStartX = Math.floor(info.width * 0.915);
+  const sparkleStartY = Math.floor(info.height * 0.92);
 
   for (let y = 0; y < info.height; y += 1) {
     for (let x = 0; x < info.width; x += 1) {
       const i = (y * info.width + x) * 4;
-      if (x >= sparkleStartX && y >= sparkleStartY) {
+      const r = rgba[i];
+      const g = rgba[i + 1];
+      const b = rgba[i + 2];
+      // Remove isolated pale-pink/white Gemini corner sparkle without clipping foreground artwork
+      if (x >= sparkleStartX && y >= sparkleStartY && r > 190 && b > 190 && g > 130) {
         rgba[i + 3] = 0;
         continue;
       }
-      if (isChromaMagenta(rgba[i], rgba[i + 1], rgba[i + 2])) {
+      if (isChromaMagenta(r, g, b)) {
         rgba[i + 3] = 0;
       }
     }

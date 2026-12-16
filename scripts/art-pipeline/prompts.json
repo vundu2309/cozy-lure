@@ -60,10 +60,10 @@
     {
       "key": "rod_fpv",
       "outputPath": "public/assets/rod_fpv.png",
-      "width": 320,
-      "height": 440,
+      "width": 360,
+      "height": 480,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art first-person fishing rod..."
+      "prompt": "First-person right hand gripping cork handle of fishing rod..."
     },
     {
       "key": "fish_climbing_perch",

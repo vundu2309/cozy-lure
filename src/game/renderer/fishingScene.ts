@@ -196,13 +196,13 @@ export function renderFishingScene(
           : -20
         : -state.rodTwitch * 18;
 
-  const rodAnchorX = 412 + state.rodTiltX * 36;
+  const rodAnchorX = 540 + state.rodTiltX * 32;
   const rodAnchorY = 960;
-  const rodAngle = state.rodTiltX * 0.14 + rodFlex * 0.006;
+  const rodAngle = state.rodTiltX * 0.12 + rodFlex * 0.005;
 
-  // Tip eyelet offset inside 320x440 rod_fpv sprite drawn at (-200, -340)
-  const tipLocalX = -188;
-  const tipLocalY = -314 + rodFlex * 0.45;
+  // Tip eyelet offset inside 360x480 rod_fpv sprite drawn at (-360, -456)
+  const tipLocalX = -354;
+  const tipLocalY = -374 + rodFlex * 0.55;
   const cosA = Math.cos(rodAngle);
   const sinA = Math.sin(rodAngle);
   const rodTipX = rodAnchorX + tipLocalX * cosA - tipLocalY * sinA;
@@ -296,11 +296,11 @@ export function renderFishingScene(
     ctx.globalAlpha = 1;
   }
 
-  // 7. Foreground First-Person Fishing Rod
+  // 7. Foreground First-Person Hand + Fishing Rod
   ctx.save();
   ctx.translate(rodAnchorX, rodAnchorY);
   ctx.rotate(rodAngle);
-  ctx.drawImage(rodImg, -200, -340, 320, 440);
+  ctx.drawImage(rodImg, -360, -456, 360, 480);
   ctx.restore();
 
   // 8. Animated Gesture Swipe Hint (zero text)
