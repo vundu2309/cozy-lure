@@ -16,7 +16,7 @@ export function MapSelectModal() {
       onClick={() => setCampModal(null)}
     >
       <div
-        className="w-full max-w-[340px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-3 text-[#f8efd4] shadow-2xl"
+        className="animate-pop-in w-full max-w-[340px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-3 text-[#f8efd4] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -46,31 +46,44 @@ export function MapSelectModal() {
                   soundEngine.playTap();
                   setHub('fishing');
                 }}
-                className="w-full rounded border-2 border-[#4ade80] bg-[#163a35] p-3 text-left active:scale-[0.98]"
+                className="w-full overflow-hidden rounded border-2 border-[#4ade80] bg-[#163a35] text-left active:scale-[0.98]"
               >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-bold text-[#d8f3dc]">{map.name}</span>
-                  <div className="flex items-center gap-1 text-xs font-bold text-[#ffe58f]">
-                    <PixelIcon name="fish" size={14} />
-                    <span>
-                      {discoveredCount}/{species.length}
-                    </span>
+                <div className="relative h-24 w-full overflow-hidden">
+                  <img
+                    src="/assets/map1_forest_lake_bg.png"
+                    alt={map.name}
+                    className="h-full w-full object-cover object-center"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0d2421] via-transparent to-black/30" />
+                  <div className="absolute inset-x-2.5 bottom-2 flex items-center justify-between">
+                    <span className="text-sm font-bold text-[#ffe58f] drop-shadow">{map.name}</span>
+                    <div className="flex items-center gap-1 rounded bg-black/55 px-2 py-0.5 text-xs font-bold text-[#ffe58f]">
+                      <PixelIcon name="fish" size={13} />
+                      <span>
+                        {discoveredCount}/{species.length}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Mini visual lake preview + species dots */}
-                <div className="flex items-center gap-1.5">
+                {/* Real species sprites (full color if discovered, silhouette if undiscovered) */}
+                <div className="flex flex-wrap items-center justify-between gap-1 bg-[#122e2a] px-2.5 py-2">
                   {species.map((sp) => {
                     const seen = Boolean(fishdex[sp.id]);
                     return (
-                      <span
+                      <div
                         key={sp.id}
                         title={seen ? sp.nameVi : '?'}
-                        className="inline-block h-3 w-5 rounded-sm border border-black/40"
-                        style={{
-                          backgroundColor: seen ? sp.bodyColor : '#0e221f',
-                        }}
-                      />
+                        className="flex h-6 w-10 items-center justify-center rounded bg-[#0c1f1c] p-0.5"
+                      >
+                        <img
+                          src={`/assets/fish_${sp.id}.png`}
+                          alt={seen ? sp.nameVi : '?'}
+                          className={`max-h-full max-w-full object-contain ${
+                            seen ? '' : 'brightness-0 opacity-45'
+                          }`}
+                        />
+                      </div>
                     );
                   })}
                 </div>

@@ -7,9 +7,40 @@ const promptsPath = path.join(root, 'scripts/art-pipeline/prompts.json');
 const rawDir = path.join(root, 'raw-assets');
 
 function isChromaMagenta(r, g, b) {
-  // Pure magenta and near-magenta fringe around Gemini sprites
   const magentaScore = (r + b) * 0.5 - g;
-  return (r > 155 && b > 145 && g < 115 && Math.abs(r - b) < 80 && magentaScore > 75);
+  return r > 150 && b > 140 && g < 120 && Math.abs(r - b) < 85 && magentaScore > 70;
+}
+
+function defringePass(rgba, width, height) {
+  const alphaSnapshot = new Uint8Array(width * height);
+  for (let p = 0; p < alphaSnapshot.length; p += 1) {
+    alphaSnapshot[p] = rgba[p * 4 + 3];
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      const idx = y * width + x;
+      if (alphaSnapshot[idx] === 0) continue;
+      const touchesTrans =
+        alphaSnapshot[idx - 1] === 0 ||
+        alphaSnapshot[idx + 1] === 0 ||
+        alphaSnapshot[idx - width] === 0 ||
+        alphaSnapshot[idx + width] === 0;
+      if (!touchesTrans) continue;
+
+      const i = idx * 4;
+      const r = rgba[i];
+      const g = rgba[i + 1];
+      const b = rgba[i + 2];
+      const magentaExcess = (r + b) * 0.5 - g;
+      if (magentaExcess > 30) {
+        rgba[i + 3] = 0;
+      } else if (magentaExcess > 12) {
+        // Neutralize pink color bleed on edge pixel without erasing dark outline
+        rgba[i] = Math.min(r, g + 10);
+        rgba[i + 2] = Math.min(b, g + 10);
+      }
+    }
+  }
 }
 
 async function processAsset(asset) {
@@ -26,27 +57,26 @@ async function processAsset(asset) {
   fs.mkdirSync(path.dirname(outAbs), { recursive: true });
 
   if (!asset.chromaKey) {
-    // Slightly crop bottom 2% to avoid Gemini corner sparkle watermark while preserving 9:16 framing
+    // Crop bottom-right 3% margin cleanly to exclude Gemini corner sparkle, then lanczos3 resize
     const meta = await sharp(inputPath).metadata();
-    const cropW = Math.round((meta.width ?? 1080) * 0.98);
+    const cropW = Math.round((meta.width ?? 1080) * 0.985);
     const cropH = Math.round((meta.height ?? 1920) * 0.97);
     await sharp(inputPath)
       .extract({ left: 0, top: 0, width: cropW, height: cropH })
-      .resize(asset.width, asset.height, { kernel: sharp.kernel.nearest, fit: 'cover' })
+      .resize(asset.width, asset.height, { kernel: sharp.kernel.lanczos3, fit: 'cover' })
       .png()
       .toFile(outAbs);
-    return { key: asset.key, status: 'processed (background)' };
+    return { key: asset.key, status: 'processed (background lanczos3)' };
   }
 
-  // Remove chroma key & bottom-right Gemini sparkle corner, then trim & nearest-neighbor resize
   const { data, info } = await sharp(inputPath)
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
 
   const rgba = Buffer.from(data);
-  const sparkleStartX = Math.floor(info.width * 0.86);
-  const sparkleStartY = Math.floor(info.height * 0.86);
+  const sparkleStartX = Math.floor(info.width * 0.85);
+  const sparkleStartY = Math.floor(info.height * 0.85);
 
   for (let y = 0; y < info.height; y += 1) {
     for (let x = 0; x < info.width; x += 1) {
@@ -55,54 +85,27 @@ async function processAsset(asset) {
         rgba[i + 3] = 0;
         continue;
       }
-      const r = rgba[i];
-      const g = rgba[i + 1];
-      const b = rgba[i + 2];
-      if (isChromaMagenta(r, g, b)) {
+      if (isChromaMagenta(rgba[i], rgba[i + 1], rgba[i + 2])) {
         rgba[i + 3] = 0;
       }
     }
   }
 
-  // Gentle 1px defringe pass: remove isolated semi-magenta border pixels adjacent to transparent pixels
-  const copyAlpha = new Uint8Array(info.width * info.height);
-  for (let p = 0; p < copyAlpha.length; p += 1) {
-    copyAlpha[p] = rgba[p * 4 + 3];
-  }
-  for (let y = 1; y < info.height - 1; y += 1) {
-    for (let x = 1; x < info.width - 1; x += 1) {
-      const idx = y * info.width + x;
-      if (copyAlpha[idx] === 0) continue;
-      const touchesTrans =
-        copyAlpha[idx - 1] === 0 ||
-        copyAlpha[idx + 1] === 0 ||
-        copyAlpha[idx - info.width] === 0 ||
-        copyAlpha[idx + info.width] === 0;
-      if (touchesTrans) {
-        const i = idx * 4;
-        const r = rgba[i];
-        const g = rgba[i + 1];
-        const b = rgba[i + 2];
-        if ((r + b) * 0.5 - g > 38) {
-          rgba[i + 3] = 0;
-        }
-      }
-    }
-  }
+  // Two defringe passes remove soft JPEG/WebP magenta edge bleeding cleanly
+  defringePass(rgba, info.width, info.height);
+  defringePass(rgba, info.width, info.height);
 
-  // Note: resize first to pixel grid with nearest OR trim then resize.
-  // Downsampling crisp pixel-art first via nearest to ~2x target or trim->nearest preserves crisp silhouettes.
   await sharp(rgba, { raw: { width: info.width, height: info.height, channels: 4 } })
     .trim()
     .resize(asset.width, asset.height, {
-      kernel: sharp.kernel.nearest,
+      kernel: sharp.kernel.lanczos3,
       fit: 'contain',
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     })
     .png()
     .toFile(outAbs);
 
-  return { key: asset.key, status: 'processed (chroma-keyed sprite)' };
+  return { key: asset.key, status: 'processed (chroma-keyed lanczos3)' };
 }
 
 async function main() {

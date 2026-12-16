@@ -17,6 +17,6 @@ src/game/simulation/   (Pure TS physics, lure cadence, fish AI FSM, reel tension
 ```
 
 ## Key Invariants
-- **Logical Resolution**: `180×320` (9:16) rendered onto a full-viewport canvas with `imageSmoothingEnabled = false`.
+- **Logical Resolution**: `540×960` (9:16 Hi-Bit) rendered onto a full-viewport canvas with `imageSmoothingEnabled = true` (`high`).
 - **Input Handling**: `touch-action: none` on game canvases prevents mobile scroll/pull-to-refresh during swipe-up cast and swipe-down lure retrieve.
 - **Separated Diegetic Props**: `camp_bg_base` contains no interactive props; `prop_campfire`, `prop_backpack`, `prop_tank`, and `prop_map_sign` are rendered independently so they can pulse, squash/stretch, and draw 1px pixel highlights on interaction.

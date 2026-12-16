@@ -109,7 +109,6 @@ export function CampHub() {
         ref={canvasRef}
         data-testid="camp-canvas"
         className="block w-full h-full touch-none"
-        style={{ imageRendering: 'pixelated' }}
         onPointerMove={(e) => {
           const canvas = canvasRef.current;
           if (!canvas) return;

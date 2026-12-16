@@ -4,122 +4,186 @@
     {
       "key": "camp_bg_base",
       "outputPath": "public/assets/camp_bg_base.png",
-      "width": 180,
-      "height": 320,
+      "width": 540,
+      "height": 960,
       "chromaKey": false,
-      "prompt": "Vertical 9:16 16-bit cozy pixel art forest campsite clearing in daylight. Distant misty blue-green mountains small at top, mid-sized pine and tropical forest trees, a warm canvas camping tent on the midground-left, empty dirt clearing in center-foreground framed by large dark green leaves at the very bottom corners. IMPORTANT: Do NOT draw any campfire, backpack, glass fish tank, or wooden signpost anywhere in the clearing; leave the dirt clearing empty."
+      "prompt": "Vertical 9:16 16-bit cozy pixel art forest campsite clearing in daylight..."
     },
     {
       "key": "map1_forest_lake_bg",
       "outputPath": "public/assets/map1_forest_lake_bg.png",
-      "width": 180,
-      "height": 320,
+      "width": 540,
+      "height": 960,
       "chromaKey": false,
-      "prompt": "Vertical 9:16 16-bit cozy pixel art first-person view looking out over a tranquil Southeast Asian forest lake. Small distant misty hills and tiny shoreline trees at the top third horizon, wide emerald-teal lake surface expanding with clear foreshortening from far (lighter misty teal) to near (deep rich emerald), a few large lily pads and tall shore reeds in the bottom foreground corners. No characters, no fishing rod, no text."
+      "prompt": "Vertical 9:16 16-bit cozy pixel art first-person view looking out over a tranquil Southeast Asian forest lake..."
     },
     {
       "key": "tank_bg",
       "outputPath": "public/assets/tank_bg.png",
-      "width": 180,
-      "height": 320,
+      "width": 540,
+      "height": 960,
       "chromaKey": false,
-      "prompt": "Vertical 9:16 16-bit cozy pixel art wooden-framed glass freshwater aquarium interior. Soft cyan-teal water depth gradient, gentle sunbeams from top, pale smaller aquatic plants in the back, sandy gravel bed with larger pebbles in the foreground, subtle glass shine on edges. No fish inside."
+      "prompt": "Vertical 9:16 16-bit cozy pixel art wooden-framed glass freshwater aquarium interior..."
     },
     {
       "key": "prop_campfire",
       "outputPath": "public/assets/prop_campfire.png",
-      "width": 48,
-      "height": 48,
+      "width": 192,
+      "height": 192,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art cozy stone-ring campfire with crossed wooden logs and glowing orange-gold flames, centered, on a solid flat pure magenta #FF00FF background, no ground shadow, no text."
+      "prompt": "Single isolated 16-bit pixel art cozy stone-ring campfire..."
     },
     {
       "key": "prop_backpack",
       "outputPath": "public/assets/prop_backpack.png",
-      "width": 48,
-      "height": 48,
+      "width": 192,
+      "height": 192,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art olive-green explorer fishing backpack with brass buckles, small lure tackle box, and a bamboo fishing rod strapped to the side, centered, on a solid flat pure magenta #FF00FF background, no ground shadow, no text."
+      "prompt": "Single isolated 16-bit pixel art olive-green explorer fishing backpack..."
     },
     {
       "key": "prop_tank",
       "outputPath": "public/assets/prop_tank.png",
-      "width": 48,
-      "height": 48,
+      "width": 192,
+      "height": 192,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art cozy small rectangular glass aquarium on a rustic wooden stand with sand and green aquatic plants inside, centered, on a solid flat pure magenta #FF00FF background, no ground shadow, no text."
+      "prompt": "Single isolated 16-bit pixel art cozy small rectangular glass aquarium..."
     },
     {
       "key": "prop_map_sign",
       "outputPath": "public/assets/prop_map_sign.png",
-      "width": 48,
-      "height": 48,
+      "width": 192,
+      "height": 192,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art rustic wooden signpost pointing right with a rolled parchment map pinned onto it, centered, on a solid flat pure magenta #FF00FF background, no ground shadow, no text."
+      "prompt": "Single isolated 16-bit pixel art rustic wooden signpost..."
     },
     {
       "key": "rod_fpv",
       "outputPath": "public/assets/rod_fpv.png",
-      "width": 64,
-      "height": 96,
+      "width": 320,
+      "height": 440,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art first-person fishing rod tip and cork handle angled diagonally from bottom-right toward top-left with a small spinning reel, on a solid flat pure magenta #FF00FF background, no text."
+      "prompt": "Single isolated 16-bit pixel art first-person fishing rod..."
     },
     {
       "key": "fish_climbing_perch",
       "outputPath": "public/assets/fish_climbing_perch.png",
-      "width": 48,
-      "height": 24,
+      "width": 256,
+      "height": 128,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art side-view Climbing Perch (Anabas testudineus), olive-brown scaly body, facing right, centered, on solid flat pure magenta #FF00FF background."
+      "prompt": "Climbing Perch (Anabas testudineus)"
     },
     {
       "key": "fish_striped_snakehead",
       "outputPath": "public/assets/fish_striped_snakehead.png",
-      "width": 64,
-      "height": 32,
+      "width": 256,
+      "height": 128,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art side-view Striped Snakehead (Channa striata), elongated dark olive body with diagonal dark chevron bands and pale belly, facing right, centered, on solid flat pure magenta #FF00FF background."
+      "prompt": "Striped Snakehead (Channa striata)"
     },
     {
       "key": "fish_hampala_barb",
       "outputPath": "public/assets/fish_hampala_barb.png",
-      "width": 48,
-      "height": 24,
+      "width": 256,
+      "height": 128,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art side-view Hampala Barb (Hampala macrolepidota), sleek silver body with one dark vertical bar near mid-body and reddish-orange fins, facing right, centered, on solid flat pure magenta #FF00FF background."
+      "prompt": "Hampala Barb (Hampala macrolepidota)"
     },
     {
       "key": "fish_largemouth_bass",
       "outputPath": "public/assets/fish_largemouth_bass.png",
-      "width": 64,
-      "height": 32,
+      "width": 256,
+      "height": 128,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art side-view Largemouth Bass (Micropterus salmoides), moss-green back with horizontal dark blotched stripe and cream belly, facing right, centered, on solid flat pure magenta #FF00FF background."
+      "prompt": "Largemouth Bass (Micropterus salmoides)"
     },
     {
       "key": "fish_barramundi",
       "outputPath": "public/assets/fish_barramundi.png",
-      "width": 64,
-      "height": 32,
+      "width": 256,
+      "height": 128,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art side-view Barramundi (Lates calcarifer), silver-grey predator with sloped forehead and pale belly, facing right, centered, on solid flat pure magenta #FF00FF background."
+      "prompt": "Barramundi (Lates calcarifer)"
     },
     {
       "key": "fish_giant_snakehead",
       "outputPath": "public/assets/fish_giant_snakehead.png",
-      "width": 64,
-      "height": 32,
+      "width": 256,
+      "height": 128,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art side-view Giant Snakehead (Channa micropeltes), deep teal-blue body with vivid fiery orange lateral stripes, facing right, centered, on solid flat pure magenta #FF00FF background."
+      "prompt": "Giant Snakehead (Channa micropeltes)"
     },
     {
       "key": "fish_peacock_bass",
       "outputPath": "public/assets/fish_peacock_bass.png",
-      "width": 64,
-      "height": 32,
+      "width": 256,
+      "height": 128,
       "chromaKey": true,
-      "prompt": "Single isolated 16-bit pixel art side-view Peacock Bass (Cichla ocellaris), golden-yellow body with dark vertical bars and signature black-and-gold eyespot on the tail, facing right, centered, on solid flat pure magenta #FF00FF background."
+      "prompt": "Peacock Bass (Cichla ocellaris)"
+    },
+    {
+      "key": "lure_mini_spoon",
+      "outputPath": "public/assets/lure_mini_spoon.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Mini Spoon lure"
+    },
+    {
+      "key": "lure_soft_frog",
+      "outputPath": "public/assets/lure_soft_frog.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Soft Frog lure"
+    },
+    {
+      "key": "lure_minnow",
+      "outputPath": "public/assets/lure_minnow.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Minnow lure"
+    },
+    {
+      "key": "lure_crankbait",
+      "outputPath": "public/assets/lure_crankbait.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Crankbait lure"
+    },
+    {
+      "key": "lure_topwater_popper",
+      "outputPath": "public/assets/lure_topwater_popper.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Topwater Popper lure"
+    },
+    {
+      "key": "dish_grilled",
+      "outputPath": "public/assets/dish_grilled.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Grilled fish dish"
+    },
+    {
+      "key": "dish_soup",
+      "outputPath": "public/assets/dish_soup.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Fish soup dish"
+    },
+    {
+      "key": "dish_feast",
+      "outputPath": "public/assets/dish_feast.png",
+      "width": 128,
+      "height": 128,
+      "chromaKey": true,
+      "prompt": "Braised forest fish dish"
     }
   ]
 }

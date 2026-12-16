@@ -17,6 +17,7 @@ function px(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 
 function createCampBgBase(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.scale(LOGICAL_WIDTH / 180, LOGICAL_HEIGHT / 320);
 
   // Sky gradient bands (far sky)
   const skyBands = ['#73b8b5', '#88c7bc', '#a6d6c3', '#c8e5c9', '#e5efd3'];
@@ -86,6 +87,7 @@ function createCampBgBase(): HTMLCanvasElement {
 
 function createMap1LakeBg(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.scale(LOGICAL_WIDTH / 180, LOGICAL_HEIGHT / 320);
 
   // Sky
   const sky = ['#6eb8ba', '#89cbc4', '#b0dcc7', '#d8edd2'];
@@ -140,6 +142,7 @@ function createMap1LakeBg(): HTMLCanvasElement {
 
 function createTankBg(): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  ctx.scale(LOGICAL_WIDTH / 180, LOGICAL_HEIGHT / 320);
 
   // Cozy wooden room frame around glass tank
   px(ctx, 0, 0, 180, 320, '#3a2920');

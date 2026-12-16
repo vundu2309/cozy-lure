@@ -34,13 +34,13 @@ export function CookingModal() {
       onClick={() => setCampModal(null)}
     >
       <div
-        className="w-full max-w-[340px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-3 text-[#f8efd4] shadow-2xl"
+        className="animate-pop-in w-full max-w-[340px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-3 text-[#f8efd4] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <PixelIcon name="fire" size={22} />
+            <img src="/assets/prop_campfire.png" alt="Campfire" className="h-7 w-7 object-contain" />
             <PixelIcon name="fish" size={18} />
           </div>
           <button
@@ -53,7 +53,7 @@ export function CookingModal() {
           </button>
         </div>
 
-        {/* Recipe icon selector */}
+        {/* Recipe real dish sprite selector */}
         <div className="mb-3 grid grid-cols-3 gap-2">
           {RECIPES.map((r) => {
             const active = r.id === activeRecipe.id;
@@ -71,12 +71,13 @@ export function CookingModal() {
                     : 'border-[#4a311d] bg-[#1f150f]'
                 }`}
               >
-                <div className="flex items-center gap-1">
-                  <PixelIcon name="fire" size={14} />
-                  <span>×{r.fishRequired}</span>
-                </div>
+                <img
+                  src={`/assets/${r.iconKey}.png`}
+                  alt={r.name}
+                  className="h-10 w-10 object-contain"
+                />
                 <div className="flex items-center gap-1 text-[#4ade80]">
-                  <PixelIcon name="buff" size={12} />
+                  <span>×{r.fishRequired}</span>
                   <span>+{Math.round(r.buffMagnitude * 100)}%</span>
                 </div>
               </button>
@@ -84,8 +85,8 @@ export function CookingModal() {
           })}
         </div>
 
-        {/* Tank fish grid (icons + short weight) */}
-        <div className="mb-3 max-h-40 overflow-y-auto rounded border-2 border-[#4a311d] bg-[#1a120d] p-2">
+        {/* Tank fish grid (real fish sprites + weight) */}
+        <div className="mb-3 max-h-44 overflow-y-auto rounded border-2 border-[#4a311d] bg-[#1a120d] p-2">
           {tankFish.length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-5 opacity-60">
               <PixelIcon name="tank" size={20} />
@@ -107,9 +108,10 @@ export function CookingModal() {
                         : 'border-[#38271c] bg-[#241811]'
                     }`}
                   >
-                    <span
-                      className="h-3 w-7 rounded-sm"
-                      style={{ backgroundColor: sp?.bodyColor ?? '#60a5fa' }}
+                    <img
+                      src={`/assets/fish_${f.speciesId}.png`}
+                      alt={sp?.nameVi ?? f.speciesId}
+                      className="h-7 w-14 object-contain"
                     />
                     <span className="font-mono">{f.weightKg}kg</span>
                   </button>

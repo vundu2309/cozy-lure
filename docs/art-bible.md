@@ -2,7 +2,7 @@
 
 ## Visual Direction
 - **Style**: Cozy 16-bit SNES/GBA pixel art, warm sunlit forest greens, tranquil turquoise-emerald lake water, golden campfire light, crisp pixel edges (no anti-aliasing, no blur).
-- **Canvas**: `180×320` logical pixels (9:16 portrait), integer/nearest-neighbor upscaling (`imageSmoothingEnabled = false`).
+- **Canvas**: `540×960` logical pixels (9:16 Hi-Bit portrait), processed from Gemini outputs with `lanczos3` + 2-pass chroma defringe so pixel-art clusters stay crisp and unbroken.
 - **Depth Hierarchy**:
   - **Far plane**: Misty forest silhouettes, distant hills, smaller scale (`0.35x–0.5x`), cooler desaturated greens/blues.
   - **Midground**: Tent, wooden map sign, mid-lake water ripples & fish shadows (`0.55x–0.9x`).

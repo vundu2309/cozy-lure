@@ -4,8 +4,13 @@ import { getLureById, LURES } from '@/data/lures';
 import { getMapById } from '@/data/maps';
 import { getRodStats, getTankStats } from '@/data/upgrades';
 import { soundEngine } from '@/game/audio/soundEngine';
+import { projectLakePoint } from '@/game/renderer/perspective';
 import { preparePixelCanvas } from '@/game/renderer/pixelCanvas';
-import { renderFishingScene, type RippleParticle } from '@/game/renderer/fishingScene';
+import {
+  renderFishingScene,
+  type DropletParticle,
+  type RippleParticle,
+} from '@/game/renderer/fishingScene';
 import { computeCastTarget } from '@/game/simulation/castPhysics';
 import { calculateFishSellPrice, canStoreFishInTank } from '@/game/simulation/economy';
 import { spawnMapFish, stepFishAI } from '@/game/simulation/fishAI';
@@ -30,6 +35,31 @@ interface PointerDrag {
   lastY: number;
   startTimeMs: number;
   isDown: boolean;
+}
+
+function spawnDropletBurst(
+  droplets: DropletParticle[],
+  xNorm: number,
+  depthNorm: number,
+  count: number,
+  color = '#e0fbfc',
+  power = 1,
+): void {
+  const proj = projectLakePoint(xNorm, depthNorm);
+  for (let i = 0; i < count; i += 1) {
+    const angle = -Math.PI * (0.15 + Math.random() * 0.7);
+    const speed = (65 + Math.random() * 110) * power * Math.max(0.55, proj.scale);
+    droplets.push({
+      x: proj.x + (Math.random() - 0.5) * 10,
+      y: proj.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      ageSec: 0,
+      maxAgeSec: 0.35 + Math.random() * 0.3,
+      size: Math.max(2, Math.round(4 * proj.scale)),
+      color,
+    });
+  }
 }
 
 export function FishingHub() {
@@ -58,19 +88,22 @@ export function FishingHub() {
   const [caughtFish, setCaughtFish] = useState<CaughtFish | null>(null);
   const [tankFullWarning, setTankFullWarning] = useState(false);
   const [lurePickerOpen, setLurePickerOpen] = useState(false);
+  const [coinPop, setCoinPop] = useState<number | null>(null);
 
-  // Mutable simulation refs for 60fps loop
   const phaseRef = useRef<FishingPhase>('READY');
   const castTargetRef = useRef<CastTarget | null>(null);
   const castProgressRef = useRef(0);
   const lureStateRef = useRef<LureState | null>(null);
   const fishesRef = useRef<ActiveFishEntity[]>([]);
   const ripplesRef = useRef<RippleParticle[]>([]);
+  const dropletsRef = useRef<DropletParticle[]>([]);
   const reelRef = useRef<ReelState | null>(null);
   const dragRef = useRef<PointerDrag | null>(null);
   const shakeRef = useRef(0);
   const rodTiltRef = useRef(0);
+  const rodTwitchRef = useRef(0);
   const holdingPullRef = useRef(false);
+  const hitStopUntilRef = useRef(0);
 
   const syncPhase = (next: FishingPhase) => {
     phaseRef.current = next;
@@ -89,20 +122,33 @@ export function FishingHub() {
     const start = prev;
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - prev) / 1000);
+      const rawDt = Math.min(0.05, (now - prev) / 1000);
       prev = now;
+
+      // Hit-stop micro-freeze on bite impact (decays shake in real time)
+      const isHitStopped = now < hitStopUntilRef.current;
+      const dt = isHitStopped ? rawDt * 0.08 : rawDt;
 
       const s = useGameStore.getState();
       const lureDef = getLureById(s.equippedLureId);
 
-      // Decay shake & rod tilt
-      shakeRef.current = Math.max(0, shakeRef.current - dt * 1.4);
-      rodTiltRef.current *= Math.max(0, 1 - dt * 5);
+      shakeRef.current = Math.max(0, shakeRef.current - rawDt * 1.6);
+      rodTiltRef.current *= Math.max(0, 1 - rawDt * 5);
+      rodTwitchRef.current = Math.max(0, rodTwitchRef.current - rawDt * 4.5);
 
-      // Advance ripples
       ripplesRef.current = ripplesRef.current
-        .map((r) => ({ ...r, ageSec: r.ageSec + dt }))
+        .map((r) => ({ ...r, ageSec: r.ageSec + rawDt }))
         .filter((r) => r.ageSec < r.maxAgeSec);
+
+      dropletsRef.current = dropletsRef.current
+        .map((d) => ({
+          ...d,
+          x: d.x + d.vx * rawDt,
+          y: d.y + d.vy * rawDt,
+          vy: d.vy + 460 * rawDt, // gravity arc
+          ageSec: d.ageSec + rawDt,
+        }))
+        .filter((d) => d.ageSec < d.maxAgeSec);
 
       if (phaseRef.current === 'CASTING' && castTargetRef.current) {
         const target = castTargetRef.current;
@@ -122,9 +168,10 @@ export function FishingHub() {
             x: target.x,
             depth: target.depth,
             ageSec: 0,
-            maxAgeSec: 1.1,
-            strength: 1.2,
+            maxAgeSec: 1.2,
+            strength: 1.35,
           });
+          spawnDropletBurst(dropletsRef.current, target.x, target.depth, 10, '#e6fcf5', 1.0);
           soundEngine.playSplash(target.depth);
           syncPhase('RETRIEVING');
         }
@@ -132,7 +179,6 @@ export function FishingHub() {
         lureStateRef.current = stepLureState(lureStateRef.current, lureDef, dt);
         setCadenceBadge(lureStateRef.current.lastCadence);
 
-        // Return to READY when lure reaches shoreline
         if (lureStateRef.current.depth <= 0.06) {
           lureStateRef.current = null;
           setCadenceBadge(null);
@@ -144,7 +190,6 @@ export function FishingHub() {
           biteWindowSec: reelRef.current.biteWindowSec - dt,
         };
         if (reelRef.current.biteWindowSec <= 0) {
-          // Missed bite window
           reelRef.current = null;
           lureStateRef.current = null;
           setCadenceBadge(null);
@@ -160,28 +205,45 @@ export function FishingHub() {
             ...lureStateRef.current,
             depth: Math.max(0.06, res.reel.fishDistance),
           };
-          if (Math.random() < dt * 3) {
+          if (Math.random() < rawDt * 4) {
             ripplesRef.current.push({
               x: lureStateRef.current.x,
               depth: lureStateRef.current.depth,
               ageSec: 0,
-              maxAgeSec: 0.7,
-              strength: 1.0,
+              maxAgeSec: 0.8,
+              strength: 1.15,
             });
+            spawnDropletBurst(
+              dropletsRef.current,
+              lureStateRef.current.x,
+              lureStateRef.current.depth,
+              3,
+              '#ffffff',
+              0.8,
+            );
           }
         }
 
         if (res.outcome === 'landed') {
           const rolled = rollCaughtFish(res.reel.speciesId, s.selectedMapId);
           soundEngine.playCatch();
-          shakeRef.current = 0.35;
+          shakeRef.current = 0.42;
+          if (lureStateRef.current) {
+            spawnDropletBurst(
+              dropletsRef.current,
+              lureStateRef.current.x,
+              lureStateRef.current.depth,
+              14,
+              '#ffe58f',
+              1.25,
+            );
+          }
           holdingPullRef.current = false;
           reelRef.current = null;
           lureStateRef.current = null;
           setCaughtFish(rolled);
           setTankFullWarning(false);
           syncPhase('CAUGHT');
-          // Respawn map fish pool gently
           const map = getMapById(s.selectedMapId);
           fishesRef.current = spawnMapFish(map.id, map.maxActiveFish, s.activeBuff);
         } else if (res.outcome === 'escaped') {
@@ -193,7 +255,6 @@ export function FishingHub() {
         }
       }
 
-      // Step fish AI
       if (phaseRef.current === 'READY' || phaseRef.current === 'RETRIEVING') {
         const aiRes = stepFishAI(
           fishesRef.current,
@@ -206,14 +267,23 @@ export function FishingHub() {
 
         if (aiRes.triggeredStrikeFish && lureStateRef.current && phaseRef.current === 'RETRIEVING') {
           soundEngine.playBite();
-          shakeRef.current = 0.55;
+          shakeRef.current = 0.65;
+          hitStopUntilRef.current = now + 55;
           ripplesRef.current.push({
             x: lureStateRef.current.x,
             depth: lureStateRef.current.depth,
             ageSec: 0,
-            maxAgeSec: 1.2,
-            strength: 1.6,
+            maxAgeSec: 1.3,
+            strength: 1.75,
           });
+          spawnDropletBurst(
+            dropletsRef.current,
+            lureStateRef.current.x,
+            lureStateRef.current.depth,
+            14,
+            '#ffffff',
+            1.3,
+          );
           reelRef.current = createReelState(
             aiRes.triggeredStrikeFish.speciesId,
             lureStateRef.current.depth,
@@ -223,7 +293,6 @@ export function FishingHub() {
         }
       }
 
-      // Render canvas
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (canvas && container) {
@@ -247,8 +316,10 @@ export function FishingHub() {
             castProgress: castProgressRef.current,
             fishes: fishesRef.current,
             ripples: ripplesRef.current,
+            droplets: dropletsRef.current,
             reel: reelRef.current,
             rodTiltX: rodTiltRef.current,
+            rodTwitch: rodTwitchRef.current,
             showSwipeHint: hint,
             shakeTrauma: shakeRef.current,
           });
@@ -327,14 +398,25 @@ export function FishingHub() {
         const lureDef = getLureById(equippedLureId);
         lureStateRef.current = applyRetrieveImpulse(lureStateRef.current, impulse, lureDef);
         setCadenceBadge(impulse.cadence);
+        rodTwitchRef.current = impulse.cadence === 'TWITCH' || impulse.cadence === 'FAST' ? 1 : 0.5;
         soundEngine.playLurePull();
         ripplesRef.current.push({
           x: lureStateRef.current.x,
           depth: lureStateRef.current.depth,
           ageSec: 0,
-          maxAgeSec: 0.75,
-          strength: impulse.cadence === 'FAST' || impulse.cadence === 'TWITCH' ? 1.1 : 0.65,
+          maxAgeSec: 0.85,
+          strength: impulse.cadence === 'FAST' || impulse.cadence === 'TWITCH' ? 1.2 : 0.75,
         });
+        if (impulse.cadence === 'FAST' || impulse.cadence === 'TWITCH') {
+          spawnDropletBurst(
+            dropletsRef.current,
+            lureStateRef.current.x,
+            lureStateRef.current.depth,
+            5,
+            '#e0fbfc',
+            0.75,
+          );
+        }
       }
     }
   };
@@ -343,6 +425,15 @@ export function FishingHub() {
   const caughtSpecies = caughtFish ? getSpeciesById(caughtFish.speciesId) : null;
   const sellValue = caughtFish ? calculateFishSellPrice(caughtFish, activeBuff) : 0;
   const tankCap = getTankStats(tankLevel).capacity;
+
+  const rarityStars =
+    caughtSpecies?.rarity === 'epic'
+      ? 4
+      : caughtSpecies?.rarity === 'rare'
+        ? 3
+        : caughtSpecies?.rarity === 'uncommon'
+          ? 2
+          : 1;
 
   return (
     <div
@@ -355,7 +446,6 @@ export function FishingHub() {
         ref={canvasRef}
         data-testid="fishing-canvas"
         className="block w-full h-full touch-none"
-        style={{ imageRendering: 'pixelated' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -365,7 +455,7 @@ export function FishingHub() {
         }}
       />
 
-      {/* Minimalist safe-area top bar (Camp icon + Lure switcher icon + Sound icon) */}
+      {/* Minimalist safe-area top bar (Camp icon + real Lure icon switcher + Sound icon) */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-3 pt-[max(12px,env(safe-area-inset-top))]">
         <button
           type="button"
@@ -386,18 +476,17 @@ export function FishingHub() {
               type="button"
               data-testid="btn-lure-quick"
               onClick={() => setLurePickerOpen((v) => !v)}
-              className="flex h-10 items-center gap-1.5 rounded border-2 border-[#5c3d24] bg-[#2a1d14]/85 px-2.5 active:scale-95"
+              className="flex h-10 w-10 items-center justify-center rounded border-2 border-[#5c3d24] bg-[#2a1d14]/85 p-1 active:scale-95"
             >
-              <span
-                className="inline-block h-3.5 w-5 rounded-sm border border-black/40"
-                style={{
-                  background: `linear-gradient(90deg, ${activeLure.colorPrimary} 65%, ${activeLure.colorAccent} 65%)`,
-                }}
+              <img
+                src={`/assets/lure_${activeLure.id}.png`}
+                alt={activeLure.name}
+                className="h-full w-full object-contain"
               />
             </button>
 
             {lurePickerOpen && (
-              <div className="absolute right-0 top-12 z-20 flex flex-col gap-1.5 rounded border-2 border-[#6b4528] bg-[#2c1e16]/95 p-1.5 shadow-xl">
+              <div className="animate-pop-in absolute right-0 top-12 z-20 flex flex-col gap-1.5 rounded border-2 border-[#6b4528] bg-[#2c1e16]/95 p-1.5 shadow-xl">
                 {LURES.filter((l) => unlockedLures.includes(l.id)).map((l) => (
                   <button
                     key={l.id}
@@ -412,11 +501,10 @@ export function FishingHub() {
                         : 'border-[#4a311d] bg-[#1f150f] text-[#f8efd4]'
                     }`}
                   >
-                    <span
-                      className="inline-block h-3 w-4 rounded-sm"
-                      style={{
-                        background: `linear-gradient(90deg, ${l.colorPrimary} 65%, ${l.colorAccent} 65%)`,
-                      }}
+                    <img
+                      src={`/assets/lure_${l.id}.png`}
+                      alt={l.name}
+                      className="h-6 w-6 object-contain"
                     />
                     <span>{l.name}</span>
                   </button>
@@ -436,7 +524,18 @@ export function FishingHub() {
         </div>
       </div>
 
-      {/* Bottom cadence wave icon indicator while retrieving (no text) */}
+      {/* Floating coin reward pop */}
+      {coinPop !== null && (
+        <div
+          key={coinPop}
+          className="animate-float-coin pointer-events-none absolute left-1/2 top-24 z-30 flex items-center gap-1 rounded border-2 border-[#ffd166] bg-[#2c1e16]/95 px-3 py-1 text-sm font-bold text-[#ffe58f] shadow-lg"
+        >
+          <PixelIcon name="coin" size={16} />
+          <span>+{coinPop}</span>
+        </div>
+      )}
+
+      {/* Bottom cadence wave icon indicator while retrieving */}
       {phase === 'RETRIEVING' && cadenceBadge && (
         <div
           data-testid="cadence-indicator"
@@ -461,27 +560,35 @@ export function FishingHub() {
         </div>
       )}
 
-      {/* Catch Result Modal (Icon-first actions: Sell / Keep) */}
+      {/* Catch Result Modal (Real Fish Showcase + Icon-first actions) */}
       {phase === 'CAUGHT' && caughtFish && caughtSpecies && (
         <div
           data-testid="catch-modal"
           className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4"
         >
-          <div className="w-full max-w-[320px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-4 text-[#f8efd4] shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
+          <div className="animate-pop-in w-full max-w-[330px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-4 text-[#f8efd4] shadow-2xl">
+            <div className="mb-2 flex items-start justify-between">
               <div>
                 <div className="text-base font-bold text-[#ffe58f]">{caughtSpecies.nameVi}</div>
                 <div className="text-[11px] italic text-[#cbd5e1]">{caughtSpecies.scientificName}</div>
               </div>
-              <span
-                className="inline-block h-6 w-12 rounded border border-black/40"
-                style={{
-                  background: `linear-gradient(180deg, ${caughtSpecies.bodyColor} 65%, ${caughtSpecies.bellyColor} 65%)`,
-                }}
+              <div className="flex items-center gap-0.5 pt-0.5">
+                {Array.from({ length: rarityStars }).map((_, idx) => (
+                  <PixelIcon key={idx} name="star" size={13} />
+                ))}
+              </div>
+            </div>
+
+            {/* Real Fish Hero Showcase */}
+            <div className="mb-3 flex h-28 w-full items-center justify-center rounded border-2 border-[#4a311d] bg-radial from-[#23545c] to-[#122a2e] p-2">
+              <img
+                src={`/assets/fish_${caughtSpecies.id}.png`}
+                alt={caughtSpecies.nameVi}
+                className="max-h-full max-w-full object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.65)]"
               />
             </div>
 
-            <div className="mb-4 flex items-center justify-around rounded border-2 border-[#4a311d] bg-[#1f150f] py-2.5 text-sm font-mono">
+            <div className="mb-4 flex items-center justify-around rounded border-2 border-[#4a311d] bg-[#1f150f] py-2 text-sm font-mono">
               <span className="flex items-center gap-1.5">
                 <PixelIcon name="scale" size={16} />
                 {caughtFish.weightKg}kg
@@ -506,7 +613,9 @@ export function FishingHub() {
                 type="button"
                 data-testid="btn-sell-catch"
                 onClick={() => {
-                  sellFishDirectly(caughtFish);
+                  const earned = sellFishDirectly(caughtFish);
+                  setCoinPop(earned);
+                  window.setTimeout(() => setCoinPop(null), 1100);
                   setCaughtFish(null);
                   syncPhase('READY');
                 }}

@@ -1,8 +1,8 @@
-export const LOGICAL_WIDTH = 180;
-export const LOGICAL_HEIGHT = 320;
+export const LOGICAL_WIDTH = 540;
+export const LOGICAL_HEIGHT = 960;
 
-export const LAKE_HORIZON_Y = 104;
-export const LAKE_SHORE_Y = 266;
+export const LAKE_HORIZON_Y = 312;
+export const LAKE_SHORE_Y = 798;
 
 export interface ProjectedLakePoint {
   x: number;
@@ -13,7 +13,7 @@ export interface ProjectedLakePoint {
 
 /**
  * Projects normalized lake coordinates (x in [-1, 1], depth in [0=near, 1=far])
- * into logical 180x320 screen coordinates with non-linear foreshortening.
+ * into logical 540x960 screen coordinates with non-linear foreshortening.
  * Objects far away are smaller and slightly hazed; near objects are larger and crisp.
  */
 export function projectLakePoint(xNorm: number, depthNorm: number): ProjectedLakePoint {
@@ -21,7 +21,7 @@ export function projectLakePoint(xNorm: number, depthNorm: number): ProjectedLak
   const nearFactor = 1 - clampedDepth; // 1 = near shore, 0 = horizon
 
   const y = LAKE_HORIZON_Y + (LAKE_SHORE_Y - LAKE_HORIZON_Y) * Math.pow(nearFactor, 1.45);
-  const halfSpanX = 28 + 60 * nearFactor;
+  const halfSpanX = 84 + 180 * nearFactor;
   const x = LOGICAL_WIDTH * 0.5 + xNorm * halfSpanX;
   const scale = 0.36 + 0.99 * Math.pow(nearFactor, 1.15);
   const hazeAlpha = clampedDepth * 0.34;
@@ -36,7 +36,7 @@ export interface ProjectedTankDepth {
 
 /**
  * Scales fish & plants inside the 3-depth-layer Glass Tank.
- * zNorm: 0 = back glass (smaller, bluish), 1 = front glass (larger, crisp).
+ * zNorm: 0 = back glass (smaller, tinted), 1 = front glass (larger, crisp).
  */
 export function projectTankDepth(zNorm: number): ProjectedTankDepth {
   const z = Math.max(0, Math.min(1, zNorm));

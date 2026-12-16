@@ -28,7 +28,7 @@ export function BackpackModal() {
       onClick={() => setCampModal(null)}
     >
       <div
-        className="w-full max-w-[340px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-3 text-[#f8efd4] shadow-2xl"
+        className="animate-pop-in w-full max-w-[340px] rounded-md border-4 border-[#6b4528] bg-[#2c1e16] p-3 text-[#f8efd4] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: Icon tabs + coin + close */}
@@ -56,7 +56,11 @@ export function BackpackModal() {
                   : 'border-[#4a311d] bg-[#1f150f]'
               }`}
             >
-              <PixelIcon name="lure" size={22} />
+              <img
+                src={`/assets/lure_${equippedLureId}.png`}
+                alt="Lure"
+                className="h-6 w-6 object-contain"
+              />
             </button>
           </div>
 
@@ -78,10 +82,13 @@ export function BackpackModal() {
 
         {tab === 'rod' ? (
           <div className="space-y-3">
-            {/* Rod stars */}
             <div className="flex items-center justify-between rounded border-2 border-[#4a311d] bg-[#1f150f] p-3">
               <div className="flex items-center gap-2">
-                <PixelIcon name="rod" size={28} />
+                <img
+                  src="/assets/rod_fpv.png"
+                  alt="Rod"
+                  className="h-10 w-10 object-contain"
+                />
                 <div className="flex items-center gap-0.5">
                   {ROD_UPGRADES.map((r) => (
                     <PixelIcon
@@ -96,13 +103,12 @@ export function BackpackModal() {
               <span className="text-sm font-bold text-[#ffd166]">Lv.{rodLevel}</span>
             </div>
 
-            {/* Power & Control pixel bars (minimal text) */}
             <div className="space-y-2 rounded border-2 border-[#4a311d] bg-[#1f150f] p-3 text-xs">
               <div className="flex items-center gap-2">
                 <PixelIcon name="upgrade" size={16} />
                 <div className="h-3 flex-1 overflow-hidden rounded-sm bg-[#3b281c]">
                   <div
-                    className="h-full bg-[#4ade80]"
+                    className="h-full bg-[#4ade80] transition-all"
                     style={{ width: `${summary.powerPct}%` }}
                   />
                 </div>
@@ -113,7 +119,7 @@ export function BackpackModal() {
                 <PixelIcon name="check" size={16} />
                 <div className="h-3 flex-1 overflow-hidden rounded-sm bg-[#3b281c]">
                   <div
-                    className="h-full bg-[#60a5fa]"
+                    className="h-full bg-[#60a5fa] transition-all"
                     style={{ width: `${summary.controlPct}%` }}
                   />
                 </div>
@@ -121,7 +127,6 @@ export function BackpackModal() {
               </div>
             </div>
 
-            {/* Upgrade Action Button */}
             {nextPrice !== null ? (
               <button
                 type="button"
@@ -161,7 +166,7 @@ export function BackpackModal() {
                   data-testid={`lure-item-${lure.id}`}
                   disabled={!unlocked && !affordable}
                   onClick={() => buyOrEquipLure(lure.id)}
-                  className={`flex items-center justify-between rounded border-2 px-3 py-2 ${
+                  className={`flex items-center justify-between rounded border-2 px-2.5 py-1.5 ${
                     equipped
                       ? 'border-[#ffd166] bg-[#4d3521]'
                       : unlocked
@@ -172,12 +177,13 @@ export function BackpackModal() {
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <span
-                      className="inline-block h-4 w-6 rounded-sm border border-black/40"
-                      style={{
-                        background: `linear-gradient(90deg, ${lure.colorPrimary} 65%, ${lure.colorAccent} 65%)`,
-                      }}
-                    />
+                    <div className="flex h-9 w-9 items-center justify-center rounded border border-[#4a311d] bg-[#162726] p-1">
+                      <img
+                        src={`/assets/lure_${lure.id}.png`}
+                        alt={lure.name}
+                        className="h-full w-full object-contain"
+                      />
+                    </div>
                     <span className="text-xs font-bold">{lure.name}</span>
                   </div>
 

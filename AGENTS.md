@@ -6,7 +6,7 @@ Players start at a forest **Camp** (tap directly on Campfire, Backpack, Glass Ta
 
 ## Tech Stack
 - **Build & UI**: Vite 6, React 19, TypeScript (strict), Tailwind CSS v4, Zustand 5
-- **Game Engine**: Custom HTML5 Canvas 2D pixel-perfect engine (`180×320` logical resolution, `imageSmoothingEnabled = false`)
+- **Game Engine**: Custom HTML5 Canvas 2D Hi-Bit engine (`540×960` logical resolution, `lanczos3` processed sprites)
 - **Audio**: Web Audio API procedural synthesizer (`ambient`, `sfx`, `master` buses)
 - **Backend**: Supabase (Anonymous Guest Auth + Postgres + RLS), with localStorage fallback
 - **Hosting**: Vercel + GitHub (`vundu2309/cozy-lure`)
@@ -21,7 +21,7 @@ Run before finishing any task or opening a PR:
 1. **Pure Simulation Isolation**: Files in `src/game/simulation/` MUST NOT import `react`, `react-dom`, `zustand`, or reference `window` / `document`. They run deterministically in Node (Vitest) and browser.
 2. **Diegetic & Icon-First UI**:
    - Minimize text and floating buttons across all scenes. Use pixel icons + compact numbers for units and actions (`[Coin]`, `[Tank]`, `[Scale]`, `[Ruler]`, `[Sell]`, `[Keep]`, `[Fire]`, `[Upgrade]`, `[Camp]`).
-   - All Camp Hub entry points (`campfire`, `backpack`, `tank`, `map_sign`) MUST be separately rendered sprites placed over the base background with a 1px pixel highlight outline and mobile-friendly hitboxes (`>= 24×24` logical px / `>= 48×48` CSS px). Never cover the Camp scene with floating text navigation bars.
+   - All Camp Hub entry points (`campfire`, `backpack`, `tank`, `map_sign`) MUST be separately rendered sprites placed over the base background with a pixel highlight outline and mobile-friendly hitboxes (`>= 48×48` logical px at `540×960`). Never cover the Camp scene with floating text navigation bars.
 3. **Perspective Depth Rule**:
    - Every scene must preserve spatial depth (far objects smaller and slightly hazed, near objects larger and sharper) using `src/game/renderer/perspective.ts`.
 4. **Real Fish Biology Rule**:

@@ -85,7 +85,6 @@ export function GlassTankHub() {
         ref={canvasRef}
         data-testid="tank-canvas"
         className="block w-full h-full touch-none"
-        style={{ imageRendering: 'pixelated' }}
         onPointerDown={(e) => {
           soundEngine.unlock();
           const canvas = canvasRef.current;
@@ -144,21 +143,30 @@ export function GlassTankHub() {
         </div>
       </div>
 
-      {/* Selected fish detail card (compact, icon-first actions) */}
+      {/* Selected fish detail card (real sprite + compact icon actions) */}
       {selectedFish && selectedSpecies && (
         <div
           data-testid="tank-fish-card"
-          className="absolute inset-x-3 bottom-[max(14px,env(safe-area-inset-bottom))] rounded-md border-4 border-[#6b4528] bg-[#2c1e16]/95 p-3 text-[#f8efd4] shadow-2xl"
+          className="animate-pop-in absolute inset-x-3 bottom-[max(14px,env(safe-area-inset-bottom))] rounded-md border-4 border-[#6b4528] bg-[#2c1e16]/95 p-3 text-[#f8efd4] shadow-2xl"
         >
-          <div className="mb-2 flex items-center justify-between">
-            <div>
-              <div className="text-sm font-bold text-[#ffe58f]">{selectedSpecies.nameVi}</div>
-              <div className="text-[11px] italic text-[#cbd5e1]">{selectedSpecies.scientificName}</div>
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-20 items-center justify-center rounded border-2 border-[#4a311d] bg-[#17333b] p-1">
+                <img
+                  src={`/assets/fish_${selectedSpecies.id}.png`}
+                  alt={selectedSpecies.nameVi}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[#ffe58f]">{selectedSpecies.nameVi}</div>
+                <div className="text-[11px] italic text-[#cbd5e1]">{selectedSpecies.scientificName}</div>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setSelectedUid(null)}
-              className="flex h-8 w-8 items-center justify-center rounded border border-[#5c3d24] bg-[#1f150f]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#5c3d24] bg-[#1f150f]"
             >
               <PixelIcon name="close" size={14} />
             </button>

@@ -18,7 +18,8 @@ export function preparePixelCanvas(
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   return ctx;
 }
 

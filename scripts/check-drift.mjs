@@ -86,11 +86,31 @@ for (const req of requiredProps) {
 }
 const widths = [...hotspotSource.matchAll(/width:\s*(\d+)/g)].map((m) => Number(m[1]));
 const heights = [...hotspotSource.matchAll(/height:\s*(\d+)/g)].map((m) => Number(m[1]));
-if (widths.some((w) => w < 24) || heights.some((h) => h < 24) || widths.length < 4) {
-  errors.push('All Camp hotspot hitboxes must be at least 24x24 logical px for reliable mobile touch.');
+if (widths.some((w) => w < 48) || heights.some((h) => h < 48) || widths.length < 4) {
+  errors.push('All Camp hotspot hitboxes must be at least 48x48 logical px at 540x960.');
 }
 
-// 4. Failure memory check
+// 4. Hi-Bit resolution & visual regression guards
+const perspSource = readText('src/game/renderer/perspective.ts');
+const widthMatch = perspSource.match(/LOGICAL_WIDTH\s*=\s*(\d+)/);
+if (!widthMatch || Number(widthMatch[1]) < 540) {
+  errors.push('LOGICAL_WIDTH in src/game/renderer/perspective.ts must be >= 540 to avoid pixel shattering.');
+}
+
+const tankSource = readText('src/game/renderer/tankScene.ts');
+if (!tankSource.includes('getTintedSpriteCanvas')) {
+  errors.push('tankScene.ts must use getTintedSpriteCanvas for depth tinting instead of bounding-box fillRect.');
+}
+
+const uiFiles = listFilesRecursive('src/ui', ['.tsx']);
+for (const file of uiFiles) {
+  const content = readText(file);
+  if (content.includes('linear-gradient(')) {
+    errors.push(`Placeholder swatch violation: ${file} must use real PNG sprites instead of linear-gradient boxes.`);
+  }
+}
+
+// 5. Failure memory check
 const failureFiles = listFilesRecursive('docs/failures', ['.md']).filter((f) => !f.endsWith('README.md'));
 for (const file of failureFiles) {
   const content = readText(file);
@@ -99,14 +119,16 @@ for (const file of failureFiles) {
   }
 }
 
-// 5. Asset manifest check
+// 6. Asset manifest check
 const manifestSource = readText('src/data/assetManifest.ts');
-const assetPaths = [...manifestSource.matchAll(/path:\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
-const hasProceduralFallback = manifestSource.includes("fallback: 'procedural'");
-for (const assetPath of assetPaths) {
+const assetEntries = [...manifestSource.matchAll(/path:\s*['"]([^'"]+)['"][^}]*generated:\s*(true|false)/g)];
+if (assetEntries.length < 23) {
+  errors.push(`Expected at least 23 assets in assetManifest.ts, found ${assetEntries.length}.`);
+}
+for (const [, assetPath, isGen] of assetEntries) {
   const diskPath = path.join(root, 'public', assetPath.replace(/^\//, ''));
-  if (!fs.existsSync(diskPath) && !hasProceduralFallback) {
-    errors.push(`Missing asset on disk: public/${assetPath}`);
+  if (isGen === 'true' && !fs.existsSync(diskPath)) {
+    errors.push(`Missing generated asset on disk: public/${assetPath}`);
   }
 }
 
@@ -118,4 +140,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`Drift check passed (${simFiles.length} sim files, ${scientificMatches.length} real fish species, ${spriteKeys.length} separated camp props).`);
+console.log(`Drift check passed (${simFiles.length} sim files, ${scientificMatches.length} real fish species, ${assetEntries.length} assets, 540x960 Hi-Bit).`);
