@@ -36,4 +36,10 @@ export const ASSET_MANIFEST: AssetManifestEntry[] = [
   { key: 'dish_grilled', path: '/assets/dish_grilled.png', width: 128, height: 128, category: 'dish', generated: true, fallback: 'procedural' },
   { key: 'dish_soup', path: '/assets/dish_soup.png', width: 128, height: 128, category: 'dish', generated: true, fallback: 'procedural' },
   { key: 'dish_feast', path: '/assets/dish_feast.png', width: 128, height: 128, category: 'dish', generated: true, fallback: 'procedural' },
+
+  { key: 'prop_campfire_sheet', path: '/assets/prop_campfire_sheet.png', width: 768, height: 192, category: 'prop', generated: true, fallback: 'procedural' },
+  { key: 'vfx_splash_sheet', path: '/assets/vfx_splash_sheet.png', width: 768, height: 192, category: 'prop', generated: true, fallback: 'procedural' },
+  { key: 'vfx_aquatic_plant', path: '/assets/vfx_aquatic_plant.png', width: 160, height: 220, category: 'prop', generated: true, fallback: 'procedural' },
+  { key: 'vfx_dragonfly', path: '/assets/vfx_dragonfly.png', width: 64, height: 64, category: 'prop', generated: true, fallback: 'procedural' },
+  { key: 'vfx_camp_foliage', path: '/assets/vfx_camp_foliage.png', width: 200, height: 180, category: 'prop', generated: true, fallback: 'procedural' },
 ];

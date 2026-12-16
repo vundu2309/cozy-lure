@@ -15,8 +15,16 @@ export interface TankFishSwim {
   vx: number;
   vy: number;
   facing: 1 | -1;
-  renderScaleX: number; // smooth turn transition
+  renderScaleX: number;
   phaseOffset: number;
+  burstTimerSec: number; // startled dart burst when tapped
+}
+
+export interface TankTapRipple {
+  x: number;
+  y: number;
+  ageSec: number;
+  maxAgeSec: number;
 }
 
 export function buildTankSwimmers(tankFish: CaughtFish[]): TankFishSwim[] {
@@ -33,14 +41,20 @@ export function buildTankSwimmers(tankFish: CaughtFish[]): TankFishSwim[] {
       facing,
       renderScaleX: facing,
       phaseOffset: idx * 1.37,
+      burstTimerSec: 0,
     };
   });
 }
 
 export function stepTankSwimmers(swimmers: TankFishSwim[], dtSec: number): void {
   for (const s of swimmers) {
-    s.x += s.vx * dtSec;
-    s.y += s.vy * dtSec;
+    if (s.burstTimerSec > 0) {
+      s.burstTimerSec = Math.max(0, s.burstTimerSec - dtSec);
+    }
+    const speedMult = s.burstTimerSec > 0 ? 2.4 : 1.0;
+
+    s.x += s.vx * speedMult * dtSec;
+    s.y += s.vy * speedMult * dtSec;
 
     if (s.x < 78) {
       s.x = 78;
@@ -60,7 +74,6 @@ export function stepTankSwimmers(swimmers: TankFishSwim[], dtSec: number): void 
       s.vy = -Math.abs(s.vy);
     }
 
-    // Smooth turn-around easing instead of abrupt mirror snap
     s.renderScaleX += (s.facing - s.renderScaleX) * Math.min(1, dtSec * 8);
   }
 }
@@ -69,23 +82,68 @@ export function hitTestTankFish(
   swimmers: TankFishSwim[],
   logicalX: number,
   logicalY: number,
-): CaughtFish | null {
+): TankFishSwim | null {
   const ordered = [...swimmers].sort((a, b) => b.z - a.z);
   for (const s of ordered) {
     const depth = projectTankDepth(s.z);
     const radiusX = 56 * depth.scale;
     const radiusY = 36 * depth.scale;
     if (Math.abs(logicalX - s.x) <= radiusX && Math.abs(logicalY - s.y) <= radiusY) {
-      return s.fish;
+      return s;
     }
   }
   return null;
+}
+
+/**
+ * Draws a fish sprite with 14-slice sinusoidal tail & body undulation (P0 swimming animation).
+ */
+function drawUndulatingFish(
+  ctx: CanvasRenderingContext2D,
+  sprite: HTMLImageElement | HTMLCanvasElement,
+  rawW: number,
+  rawH: number,
+  drawW: number,
+  drawH: number,
+  timeSec: number,
+  phaseOffset: number,
+  isBursting: boolean,
+): void {
+  const slices = 14;
+  const freq = isBursting ? 16 : 6.8;
+  const maxAmp = isBursting ? drawH * 0.14 : drawH * 0.08;
+  const srcSliceW = rawW / slices;
+  const dstSliceW = drawW / slices;
+
+  // Source sprite faces RIGHT: slice 0 = tail (left), slice 13 = nose (right)
+  for (let i = 0; i < slices; i += 1) {
+    const tailFactor = (slices - 1 - i) / (slices - 1); // 1 at tail, 0 at nose
+    const waveY =
+      Math.sin(timeSec * freq - tailFactor * 3.8 + phaseOffset) *
+      maxAmp *
+      Math.pow(tailFactor, 1.7);
+
+    const sx = i * srcSliceW;
+    const dx = -drawW * 0.5 + i * dstSliceW;
+    ctx.drawImage(
+      sprite,
+      sx,
+      0,
+      srcSliceW + 0.6,
+      rawH,
+      dx,
+      -drawH * 0.5 + waveY,
+      dstSliceW + 0.6,
+      drawH,
+    );
+  }
 }
 
 export function renderTankScene(
   ctx: CanvasRenderingContext2D,
   swimmers: TankFishSwim[],
   selectedUid: string | null,
+  tapRipples: TankTapRipple[],
   timeSec: number,
 ): void {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
@@ -122,7 +180,16 @@ export function renderTankScene(
     ctx.fillRect(Math.round(wx), Math.round(wy), 34, 3);
   }
 
-  // 2. Depth-sorted fish swimmers (NO fillRect bounding box! Uses source-atop tinting)
+  // P2: Back swaying aquatic plant cluster
+  const plantSprite = getSpriteSource('vfx_aquatic_plant');
+  ctx.save();
+  ctx.translate(145, 792);
+  ctx.transform(1, 0, Math.sin(timeSec * 1.1) * 0.045, 1, 0, 0);
+  ctx.globalAlpha = 0.65;
+  ctx.drawImage(plantSprite, -55, -165, 110, 165);
+  ctx.restore();
+
+  // 2. Depth-sorted undulating fish swimmers (NO fillRect bounding box!)
   const sorted = [...swimmers].sort((a, b) => a.z - b.z);
   for (const s of sorted) {
     const spriteKey = `fish_${s.fish.speciesId}`;
@@ -137,8 +204,8 @@ export function renderTankScene(
 
     const bob = Math.sin(timeSec * 2.4 + s.phaseOffset) * 5;
     const pitch = Math.atan2(s.vy, Math.abs(s.vx)) * 0.45 * s.facing;
-    const swimFlexX = 1 + Math.sin(timeSec * 6.2 + s.phaseOffset) * 0.035;
     const isSelected = s.fish.uid === selectedUid;
+    const isBursting = s.burstTimerSec > 0;
 
     const spriteToDraw =
       depth.tintAlpha > 0.04 && !isSelected
@@ -148,7 +215,7 @@ export function renderTankScene(
     ctx.save();
     ctx.translate(s.x, s.y + bob);
     ctx.rotate(pitch);
-    ctx.scale(s.renderScaleX * swimFlexX, 1);
+    ctx.scale(s.renderScaleX, 1);
 
     if (isSelected) {
       const pad = 4;
@@ -162,12 +229,21 @@ export function renderTankScene(
       );
     }
 
-    ctx.drawImage(spriteToDraw, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+    drawUndulatingFish(
+      ctx,
+      spriteToDraw,
+      rawW,
+      rawH,
+      drawW,
+      drawH,
+      timeSec,
+      s.phaseOffset,
+      isBursting,
+    );
     ctx.restore();
 
-    // Occasional tiny bubble rising near fish mouth
-    const bubbleCycle = (timeSec * 0.45 + s.phaseOffset) % 1;
-    if (bubbleCycle < 0.75) {
+    const bubbleCycle = (timeSec * (isBursting ? 1.4 : 0.45) + s.phaseOffset) % 1;
+    if (bubbleCycle < 0.78) {
       const bx = s.x + s.facing * (drawW * 0.36) + Math.sin(timeSec * 5 + s.phaseOffset) * 3;
       const by = s.y - bubbleCycle * 52;
       ctx.strokeStyle = `rgba(225, 252, 255, ${(0.65 * (1 - bubbleCycle)).toFixed(2)})`;
@@ -176,6 +252,31 @@ export function renderTankScene(
       ctx.arc(bx, by, 2.5, 0, Math.PI * 2);
       ctx.stroke();
     }
+  }
+
+  // P2: Front swaying foreground aquatic plants on bottom-left and bottom-right
+  ctx.save();
+  ctx.translate(82, 830);
+  ctx.transform(1, 0, Math.sin(timeSec * 1.45 + 0.6) * 0.06, 1, 0, 0);
+  ctx.drawImage(plantSprite, -65, -180, 130, 180);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(456, 830);
+  ctx.scale(-1, 1);
+  ctx.transform(1, 0, Math.sin(timeSec * 1.35 + 1.8) * 0.06, 1, 0, 0);
+  ctx.drawImage(plantSprite, -62, -172, 124, 172);
+  ctx.restore();
+
+  // P1: Glass-tap expanding ripple rings
+  for (const r of tapRipples) {
+    const t = r.ageSec / r.maxAgeSec;
+    if (t >= 1) continue;
+    ctx.strokeStyle = `rgba(225, 252, 255, ${((1 - t) * 0.75).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, 10 + t * 52, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   // 3. Rising glass-tank bubbles & luminous plankton specks

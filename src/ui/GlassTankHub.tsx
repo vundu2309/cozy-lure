@@ -9,6 +9,7 @@ import {
   renderTankScene,
   stepTankSwimmers,
   type TankFishSwim,
+  type TankTapRipple,
 } from '@/game/renderer/tankScene';
 import {
   calculateFishSellPrice,
@@ -22,6 +23,7 @@ export function GlassTankHub() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const swimmersRef = useRef<TankFishSwim[]>([]);
+  const tapRipplesRef = useRef<TankTapRipple[]>([]);
 
   const coins = useGameStore((s) => s.coins);
   const tankLevel = useGameStore((s) => s.tankLevel);
@@ -33,6 +35,7 @@ export function GlassTankHub() {
   const upgradeTank = useGameStore((s) => s.upgradeTank);
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [upgradeBurst, setUpgradeBurst] = useState(false);
   const selectedUidRef = useRef(selectedUid);
   selectedUidRef.current = selectedUid;
 
@@ -53,13 +56,22 @@ export function GlassTankHub() {
       prev = now;
 
       stepTankSwimmers(swimmersRef.current, dt);
+      tapRipplesRef.current = tapRipplesRef.current
+        .map((r) => ({ ...r, ageSec: r.ageSec + dt }))
+        .filter((r) => r.ageSec < r.maxAgeSec);
 
       const canvas = canvasRef.current;
       const container = containerRef.current;
       if (canvas && container) {
         const ctx = preparePixelCanvas(canvas, container.clientWidth, container.clientHeight);
         if (ctx) {
-          renderTankScene(ctx, swimmersRef.current, selectedUidRef.current, (now - start) / 1000);
+          renderTankScene(
+            ctx,
+            swimmersRef.current,
+            selectedUidRef.current,
+            tapRipplesRef.current,
+            (now - start) / 1000,
+          );
         }
       }
       rafId = requestAnimationFrame(loop);
@@ -90,15 +102,29 @@ export function GlassTankHub() {
           const canvas = canvasRef.current;
           if (!canvas) return;
           const pt = clientToLogical(canvas, e.clientX, e.clientY);
+          tapRipplesRef.current.push({ x: pt.x, y: pt.y, ageSec: 0, maxAgeSec: 0.55 });
+
           const hit = hitTestTankFish(swimmersRef.current, pt.x, pt.y);
           if (hit) {
             soundEngine.playTap();
-            setSelectedUid(hit.uid);
+            hit.burstTimerSec = 1.1; // Startled swim burst
+            setSelectedUid(hit.fish.uid);
           } else {
             setSelectedUid(null);
           }
         }}
       />
+
+      {/* Upgrade celebration burst */}
+      {upgradeBurst && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+          <div className="animate-upgrade-burst flex items-center gap-2 rounded-full border-4 border-[#ffd166] bg-[#1b4d33]/90 px-5 py-3 shadow-2xl">
+            <PixelIcon name="upgrade" size={26} />
+            <PixelIcon name="tank" size={26} />
+            <PixelIcon name="star" size={22} />
+          </div>
+        </div>
+      )}
 
       {/* Top safe-area minimal icon bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between px-3 pt-[max(12px,env(safe-area-inset-top))]">
@@ -128,7 +154,12 @@ export function GlassTankHub() {
               type="button"
               data-testid="btn-upgrade-tank"
               disabled={!canUpgrade}
-              onClick={() => upgradeTank()}
+              onClick={() => {
+                if (upgradeTank()) {
+                  setUpgradeBurst(true);
+                  window.setTimeout(() => setUpgradeBurst(false), 750);
+                }
+              }}
               className={`flex items-center gap-1 rounded border-2 px-2.5 py-1 text-xs font-bold ${
                 canUpgrade
                   ? 'border-[#4ade80] bg-[#1b4d33] text-[#d1fae5] active:scale-95'
@@ -143,7 +174,7 @@ export function GlassTankHub() {
         </div>
       </div>
 
-      {/* Selected fish detail card (real sprite + compact icon actions) */}
+      {/* Selected fish detail card */}
       {selectedFish && selectedSpecies && (
         <div
           data-testid="tank-fish-card"

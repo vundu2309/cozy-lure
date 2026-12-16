@@ -167,6 +167,7 @@ export type FishingPhase =
   | 'RETRIEVING'
   | 'BITE'
   | 'REELING'
+  | 'LANDING'
   | 'CAUGHT';
 
 export interface ReelState {

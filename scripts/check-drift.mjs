@@ -122,8 +122,8 @@ for (const file of failureFiles) {
 // 6. Asset manifest check
 const manifestSource = readText('src/data/assetManifest.ts');
 const assetEntries = [...manifestSource.matchAll(/path:\s*['"]([^'"]+)['"][^}]*generated:\s*(true|false)/g)];
-if (assetEntries.length < 23) {
-  errors.push(`Expected at least 23 assets in assetManifest.ts, found ${assetEntries.length}.`);
+if (assetEntries.length < 28) {
+  errors.push(`Expected at least 28 assets in assetManifest.ts, found ${assetEntries.length}.`);
 }
 for (const [, assetPath, isGen] of assetEntries) {
   const diskPath = path.join(root, 'public', assetPath.replace(/^\//, ''));

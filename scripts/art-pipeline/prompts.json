@@ -184,6 +184,48 @@
       "height": 128,
       "chromaKey": true,
       "prompt": "Braised forest fish dish"
+    },
+    {
+      "key": "prop_campfire_sheet",
+      "outputPath": "public/assets/prop_campfire_sheet.png",
+      "width": 768,
+      "height": 192,
+      "chromaKey": true,
+      "sheetGrid": [2, 2],
+      "prompt": "4-frame stone-ring campfire animation sheet"
+    },
+    {
+      "key": "vfx_splash_sheet",
+      "outputPath": "public/assets/vfx_splash_sheet.png",
+      "width": 768,
+      "height": 192,
+      "chromaKey": true,
+      "sheetGrid": [2, 2],
+      "prompt": "4-frame water splash VFX sheet"
+    },
+    {
+      "key": "vfx_aquatic_plant",
+      "outputPath": "public/assets/vfx_aquatic_plant.png",
+      "width": 160,
+      "height": 220,
+      "chromaKey": true,
+      "prompt": "Aquarium fern plant cluster"
+    },
+    {
+      "key": "vfx_dragonfly",
+      "outputPath": "public/assets/vfx_dragonfly.png",
+      "width": 64,
+      "height": 64,
+      "chromaKey": true,
+      "prompt": "Cozy emerald dragonfly"
+    },
+    {
+      "key": "vfx_camp_foliage",
+      "outputPath": "public/assets/vfx_camp_foliage.png",
+      "width": 200,
+      "height": 180,
+      "chromaKey": true,
+      "prompt": "Forest fern frond foreground cluster"
     }
   ]
 }

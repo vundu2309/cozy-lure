@@ -7,6 +7,7 @@ import { PixelIcon } from '@/ui/PixelIcon';
 
 export function BackpackModal() {
   const [tab, setTab] = useState<'rod' | 'lures'>('rod');
+  const [upgradeBurst, setUpgradeBurst] = useState(false);
 
   const coins = useGameStore((s) => s.coins);
   const rodLevel = useGameStore((s) => s.rodLevel);
@@ -132,8 +133,13 @@ export function BackpackModal() {
                 type="button"
                 data-testid="btn-upgrade-rod"
                 disabled={!canUpgrade}
-                onClick={() => upgradeRod()}
-                className={`flex w-full items-center justify-center gap-3 rounded border-2 py-2.5 text-sm font-bold ${
+                onClick={() => {
+                  if (upgradeRod()) {
+                    setUpgradeBurst(true);
+                    window.setTimeout(() => setUpgradeBurst(false), 750);
+                  }
+                }}
+                className={`relative flex w-full items-center justify-center gap-3 rounded border-2 py-2.5 text-sm font-bold ${
                   canUpgrade
                     ? 'border-[#4ade80] bg-[#1b4d33] text-[#d1fae5] active:scale-95'
                     : 'border-[#4a311d] bg-[#231914] text-[#94a3b8] opacity-60'
@@ -144,6 +150,9 @@ export function BackpackModal() {
                   <PixelIcon name="coin" size={16} />
                   {nextPrice}
                 </span>
+                {upgradeBurst && (
+                  <span className="animate-upgrade-burst pointer-events-none absolute inset-0 rounded border-2 border-[#ffd166]" />
+                )}
               </button>
             ) : (
               <div className="flex items-center justify-center gap-2 rounded border-2 border-[#ffd166] bg-[#3d2d14] py-2 text-xs font-bold text-[#ffd166]">

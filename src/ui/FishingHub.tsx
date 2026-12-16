@@ -9,7 +9,10 @@ import { preparePixelCanvas } from '@/game/renderer/pixelCanvas';
 import {
   renderFishingScene,
   type DropletParticle,
+  type FishJumpAnim,
+  type LandingPullAnim,
   type RippleParticle,
+  type SplashAnim,
 } from '@/game/renderer/fishingScene';
 import { computeCastTarget } from '@/game/simulation/castPhysics';
 import { calculateFishSellPrice, canStoreFishInTank } from '@/game/simulation/economy';
@@ -88,7 +91,6 @@ export function FishingHub() {
   const [caughtFish, setCaughtFish] = useState<CaughtFish | null>(null);
   const [tankFullWarning, setTankFullWarning] = useState(false);
   const [lurePickerOpen, setLurePickerOpen] = useState(false);
-  const [coinPop, setCoinPop] = useState<number | null>(null);
 
   const phaseRef = useRef<FishingPhase>('READY');
   const castTargetRef = useRef<CastTarget | null>(null);
@@ -97,13 +99,19 @@ export function FishingHub() {
   const fishesRef = useRef<ActiveFishEntity[]>([]);
   const ripplesRef = useRef<RippleParticle[]>([]);
   const dropletsRef = useRef<DropletParticle[]>([]);
+  const splashesRef = useRef<SplashAnim[]>([]);
+  const jumpsRef = useRef<FishJumpAnim[]>([]);
+  const landingPullRef = useRef<LandingPullAnim | null>(null);
+  const pendingCatchRef = useRef<CaughtFish | null>(null);
   const reelRef = useRef<ReelState | null>(null);
   const dragRef = useRef<PointerDrag | null>(null);
   const shakeRef = useRef(0);
   const rodTiltRef = useRef(0);
   const rodTwitchRef = useRef(0);
+  const reelCrankPhaseRef = useRef(0);
   const holdingPullRef = useRef(false);
   const hitStopUntilRef = useRef(0);
+  const jumpCooldownRef = useRef(0);
 
   const syncPhase = (next: FishingPhase) => {
     phaseRef.current = next;
@@ -125,7 +133,6 @@ export function FishingHub() {
       const rawDt = Math.min(0.05, (now - prev) / 1000);
       prev = now;
 
-      // Hit-stop micro-freeze on bite impact (decays shake in real time)
       const isHitStopped = now < hitStopUntilRef.current;
       const dt = isHitStopped ? rawDt * 0.08 : rawDt;
 
@@ -135,17 +142,34 @@ export function FishingHub() {
       shakeRef.current = Math.max(0, shakeRef.current - rawDt * 1.6);
       rodTiltRef.current *= Math.max(0, 1 - rawDt * 5);
       rodTwitchRef.current = Math.max(0, rodTwitchRef.current - rawDt * 4.5);
+      jumpCooldownRef.current = Math.max(0, jumpCooldownRef.current - rawDt);
+
+      // Advance cranking phase during retrieve & reeling
+      if (phaseRef.current === 'REELING') {
+        reelCrankPhaseRef.current += rawDt * (holdingPullRef.current ? 16 : 6);
+      } else if (phaseRef.current === 'RETRIEVING' && lureStateRef.current) {
+        const speed = lureStateRef.current.velocityDepth > 0.01 ? 13 : 2;
+        reelCrankPhaseRef.current += rawDt * speed;
+      }
 
       ripplesRef.current = ripplesRef.current
         .map((r) => ({ ...r, ageSec: r.ageSec + rawDt }))
         .filter((r) => r.ageSec < r.maxAgeSec);
+
+      splashesRef.current = splashesRef.current
+        .map((sp) => ({ ...sp, ageSec: sp.ageSec + rawDt }))
+        .filter((sp) => sp.ageSec < sp.durationSec);
+
+      jumpsRef.current = jumpsRef.current
+        .map((j) => ({ ...j, ageSec: j.ageSec + rawDt }))
+        .filter((j) => j.ageSec < j.durationSec);
 
       dropletsRef.current = dropletsRef.current
         .map((d) => ({
           ...d,
           x: d.x + d.vx * rawDt,
           y: d.y + d.vy * rawDt,
-          vy: d.vy + 460 * rawDt, // gravity arc
+          vy: d.vy + 460 * rawDt,
           ageSec: d.ageSec + rawDt,
         }))
         .filter((d) => d.ageSec < d.maxAgeSec);
@@ -170,6 +194,13 @@ export function FishingHub() {
             ageSec: 0,
             maxAgeSec: 1.2,
             strength: 1.35,
+          });
+          splashesRef.current.push({
+            x: target.x,
+            depth: target.depth,
+            ageSec: 0,
+            durationSec: 0.45,
+            scale: 0.95,
           });
           spawnDropletBurst(dropletsRef.current, target.x, target.depth, 10, '#e6fcf5', 1.0);
           soundEngine.playSplash(target.depth);
@@ -222,36 +253,76 @@ export function FishingHub() {
               0.8,
             );
           }
+
+          // P1: Periodic fish jump breach during fight
+          if (jumpCooldownRef.current <= 0 && res.reel.fishDistance > 0.16) {
+            jumpCooldownRef.current = 1.8 + Math.random() * 1.4;
+            jumpsRef.current.push({
+              speciesId: res.reel.speciesId,
+              x: lureStateRef.current.x,
+              depth: lureStateRef.current.depth,
+              ageSec: 0,
+              durationSec: 0.72,
+              heightPx: 68,
+              facing: Math.random() > 0.5 ? 1 : -1,
+            });
+            splashesRef.current.push({
+              x: lureStateRef.current.x,
+              depth: lureStateRef.current.depth,
+              ageSec: 0,
+              durationSec: 0.45,
+              scale: 1.15,
+            });
+          }
         }
 
         if (res.outcome === 'landed') {
           const rolled = rollCaughtFish(res.reel.speciesId, s.selectedMapId);
           soundEngine.playCatch();
-          shakeRef.current = 0.42;
-          if (lureStateRef.current) {
-            spawnDropletBurst(
-              dropletsRef.current,
-              lureStateRef.current.x,
-              lureStateRef.current.depth,
-              14,
-              '#ffe58f',
-              1.25,
-            );
-          }
+          shakeRef.current = 0.45;
+          const startX = lureStateRef.current?.x ?? 0;
+          const startDepth = lureStateRef.current?.depth ?? 0.12;
+          splashesRef.current.push({
+            x: startX,
+            depth: startDepth,
+            ageSec: 0,
+            durationSec: 0.5,
+            scale: 1.35,
+          });
+          spawnDropletBurst(dropletsRef.current, startX, startDepth, 16, '#ffe58f', 1.35);
+
           holdingPullRef.current = false;
           reelRef.current = null;
           lureStateRef.current = null;
-          setCaughtFish(rolled);
-          setTankFullWarning(false);
-          syncPhase('CAUGHT');
-          const map = getMapById(s.selectedMapId);
-          fishesRef.current = spawnMapFish(map.id, map.maxActiveFish, s.activeBuff);
+          pendingCatchRef.current = rolled;
+          landingPullRef.current = {
+            speciesId: rolled.speciesId,
+            startX,
+            startDepth,
+            progress: 0,
+          };
+          syncPhase('LANDING');
         } else if (res.outcome === 'escaped') {
           holdingPullRef.current = false;
           reelRef.current = null;
           lureStateRef.current = null;
           setTensionPct(0);
           syncPhase('READY');
+        }
+      } else if (phaseRef.current === 'LANDING' && landingPullRef.current) {
+        landingPullRef.current = {
+          ...landingPullRef.current,
+          progress: Math.min(1, landingPullRef.current.progress + rawDt / 0.7),
+        };
+        if (landingPullRef.current.progress >= 1 && pendingCatchRef.current) {
+          const finalCatch = pendingCatchRef.current;
+          pendingCatchRef.current = null;
+          landingPullRef.current = null;
+          setCaughtFish(finalCatch);
+          setTankFullWarning(false);
+          syncPhase('CAUGHT');
+          const map = getMapById(s.selectedMapId);
+          fishesRef.current = spawnMapFish(map.id, map.maxActiveFish, s.activeBuff);
         }
       }
 
@@ -276,6 +347,13 @@ export function FishingHub() {
             maxAgeSec: 1.3,
             strength: 1.75,
           });
+          splashesRef.current.push({
+            x: lureStateRef.current.x,
+            depth: lureStateRef.current.depth,
+            ageSec: 0,
+            durationSec: 0.48,
+            scale: 1.35,
+          });
           spawnDropletBurst(
             dropletsRef.current,
             lureStateRef.current.x,
@@ -288,6 +366,7 @@ export function FishingHub() {
             aiRes.triggeredStrikeFish.speciesId,
             lureStateRef.current.depth,
           );
+          jumpCooldownRef.current = 0.8;
           setTensionPct(30);
           syncPhase('BITE');
         }
@@ -317,9 +396,13 @@ export function FishingHub() {
             fishes: fishesRef.current,
             ripples: ripplesRef.current,
             droplets: dropletsRef.current,
+            splashes: splashesRef.current,
+            jumps: jumpsRef.current,
+            landingPull: landingPullRef.current,
             reel: reelRef.current,
             rodTiltX: rodTiltRef.current,
             rodTwitch: rodTwitchRef.current,
+            reelCrankPhase: reelCrankPhaseRef.current,
             showSwipeHint: hint,
             shakeTrauma: shakeRef.current,
           });
@@ -336,7 +419,7 @@ export function FishingHub() {
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     soundEngine.unlock();
     if (lurePickerOpen) setLurePickerOpen(false);
-    if (phaseRef.current === 'CAUGHT') return;
+    if (phaseRef.current === 'CAUGHT' || phaseRef.current === 'LANDING') return;
 
     dragRef.current = {
       id: e.pointerId,
@@ -398,7 +481,8 @@ export function FishingHub() {
         const lureDef = getLureById(equippedLureId);
         lureStateRef.current = applyRetrieveImpulse(lureStateRef.current, impulse, lureDef);
         setCadenceBadge(impulse.cadence);
-        rodTwitchRef.current = impulse.cadence === 'TWITCH' || impulse.cadence === 'FAST' ? 1 : 0.5;
+        rodTwitchRef.current = impulse.cadence === 'TWITCH' || impulse.cadence === 'FAST' ? 1 : 0.55;
+        reelCrankPhaseRef.current += impulse.cadence === 'FAST' ? 2.4 : 1.3;
         soundEngine.playLurePull();
         ripplesRef.current.push({
           x: lureStateRef.current.x,
@@ -416,6 +500,15 @@ export function FishingHub() {
             '#e0fbfc',
             0.75,
           );
+          if (equippedLureId === 'topwater_popper') {
+            splashesRef.current.push({
+              x: lureStateRef.current.x,
+              depth: lureStateRef.current.depth,
+              ageSec: 0,
+              durationSec: 0.35,
+              scale: 0.6,
+            });
+          }
         }
       }
     }
@@ -455,7 +548,7 @@ export function FishingHub() {
         }}
       />
 
-      {/* Minimalist safe-area top bar (Camp icon + real Lure icon switcher + Sound icon) */}
+      {/* Minimalist safe-area top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-3 pt-[max(12px,env(safe-area-inset-top))]">
         <button
           type="button"
@@ -524,17 +617,6 @@ export function FishingHub() {
         </div>
       </div>
 
-      {/* Floating coin reward pop */}
-      {coinPop !== null && (
-        <div
-          key={coinPop}
-          className="animate-float-coin pointer-events-none absolute left-1/2 top-24 z-30 flex items-center gap-1 rounded border-2 border-[#ffd166] bg-[#2c1e16]/95 px-3 py-1 text-sm font-bold text-[#ffe58f] shadow-lg"
-        >
-          <PixelIcon name="coin" size={16} />
-          <span>+{coinPop}</span>
-        </div>
-      )}
-
       {/* Bottom cadence wave icon indicator while retrieving */}
       {phase === 'RETRIEVING' && cadenceBadge && (
         <div
@@ -560,7 +642,7 @@ export function FishingHub() {
         </div>
       )}
 
-      {/* Catch Result Modal (Real Fish Showcase + Icon-first actions) */}
+      {/* Catch Result Modal */}
       {phase === 'CAUGHT' && caughtFish && caughtSpecies && (
         <div
           data-testid="catch-modal"
@@ -579,7 +661,6 @@ export function FishingHub() {
               </div>
             </div>
 
-            {/* Real Fish Hero Showcase */}
             <div className="mb-3 flex h-28 w-full items-center justify-center rounded border-2 border-[#4a311d] bg-radial from-[#23545c] to-[#122a2e] p-2">
               <img
                 src={`/assets/fish_${caughtSpecies.id}.png`}
@@ -613,9 +694,7 @@ export function FishingHub() {
                 type="button"
                 data-testid="btn-sell-catch"
                 onClick={() => {
-                  const earned = sellFishDirectly(caughtFish);
-                  setCoinPop(earned);
-                  window.setTimeout(() => setCoinPop(null), 1100);
+                  sellFishDirectly(caughtFish);
                   setCaughtFish(null);
                   syncPhase('READY');
                 }}

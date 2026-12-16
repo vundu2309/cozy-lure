@@ -24,6 +24,11 @@ import {
   type PersistedSaveData,
 } from '@/services/saveSync';
 
+export interface CoinFlyEvent {
+  id: number;
+  amount: number;
+}
+
 interface GameStoreState extends PersistedSaveData {
   currentHub: HubScreen;
   activeCampModal: CampModalType;
@@ -32,12 +37,14 @@ interface GameStoreState extends PersistedSaveData {
   userId: string | null;
   isAnonymous: boolean;
   initialized: boolean;
+  coinFlyEvent: CoinFlyEvent | null;
 
   initStore: () => Promise<void>;
   setHub: (hub: HubScreen) => void;
   setCampModal: (modal: CampModalType) => void;
   toggleSound: () => void;
   markFirstCastCompleted: () => void;
+  clearCoinFlyEvent: () => void;
 
   sellFishDirectly: (fish: CaughtFish) => number;
   keepFishInTank: (fish: CaughtFish) => boolean;
@@ -52,6 +59,7 @@ interface GameStoreState extends PersistedSaveData {
 }
 
 let syncTimer: number | null = null;
+let coinEventSeq = 1;
 
 function scheduleSync(get: () => GameStoreState): void {
   const s = get();
@@ -91,6 +99,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   userId: null,
   isAnonymous: true,
   initialized: false,
+  coinFlyEvent: null,
 
   initStore: async () => {
     if (get().initialized) return;
@@ -109,6 +118,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   setHub: (hub) => set({ currentHub: hub, activeCampModal: null }),
   setCampModal: (modal) => set({ activeCampModal: modal }),
+  clearCoinFlyEvent: () => set({ coinFlyEvent: null }),
 
   toggleSound: () => {
     const next = !get().soundMuted;
@@ -152,7 +162,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     get().recordFishdex(fish);
     const earned = calculateFishSellPrice(fish, get().activeBuff);
     soundEngine.playCoin();
-    set({ coins: get().coins + earned });
+    coinEventSeq += 1;
+    set({
+      coins: get().coins + earned,
+      coinFlyEvent: { id: coinEventSeq, amount: earned },
+    });
     scheduleSync(get);
     return earned;
   },
@@ -175,9 +189,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!target) return 0;
     const earned = calculateFishSellPrice(target, s.activeBuff);
     soundEngine.playCoin();
+    coinEventSeq += 1;
     set({
       coins: s.coins + earned,
       tankFish: s.tankFish.filter((f) => f.uid !== uid),
+      coinFlyEvent: { id: coinEventSeq, amount: earned },
     });
     scheduleSync(get);
     return earned;
@@ -187,7 +203,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const s = get();
     if (!canAffordRodUpgrade(s.coins, s.rodLevel)) return false;
     const price = getNextRodUpgradePrice(s.rodLevel)!;
-    soundEngine.playCoin();
+    soundEngine.playCatch();
     set({
       coins: s.coins - price,
       rodLevel: s.rodLevel + 1,
@@ -200,7 +216,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const s = get();
     if (!canAffordTankUpgrade(s.coins, s.tankLevel)) return false;
     const price = getNextTankUpgradePrice(s.tankLevel)!;
-    soundEngine.playCoin();
+    soundEngine.playCatch();
     set({
       coins: s.coins - price,
       tankLevel: s.tankLevel + 1,
@@ -236,6 +252,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!res.ok) return false;
     if (mode === 'sell') {
       soundEngine.playCoin();
+      coinEventSeq += 1;
     } else {
       soundEngine.playCatch();
     }
@@ -243,6 +260,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       tankFish: res.remainingFish,
       coins: s.coins + res.earnedCoins,
       activeBuff: res.newBuff ?? s.activeBuff,
+      coinFlyEvent: res.earnedCoins > 0 ? { id: coinEventSeq, amount: res.earnedCoins } : s.coinFlyEvent,
     });
     scheduleSync(get);
     return true;
