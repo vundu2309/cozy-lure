@@ -46,62 +46,98 @@ export function computeRetrieveImpulse(
 }
 
 /**
- * Applies a retrieve impulse to the lure state.
- * Moves lure closer to shore (depth decreases toward 0) and adjusts its water column.
+ * Queues a smooth retrieve glide onto the lure state instead of teleporting in one frame.
  */
 export function applyRetrieveImpulse(
   lureState: LureState,
   impulse: RetrieveImpulse,
-  lureDef: LureDefinition,
+  _lureDef: LureDefinition,
 ): LureState {
-  const nextDepth = clamp(lureState.depth - impulse.pullDistance, 0, 1);
-
-  // Pull pulls lure toward its preferred swimming band; twitch/fast lift it slightly
-  const targetMidCol = (lureDef.preferredDepthMin + lureDef.preferredDepthMax) * 0.5;
-  const speedLift =
-    impulse.cadence === 'FAST'
-      ? -0.18
-      : impulse.cadence === 'TWITCH'
-        ? -0.1
-        : impulse.cadence === 'STEADY'
-          ? 0
-          : 0.08;
-
-  const nextCol = clamp(
-    lureState.waterColumn + (targetMidCol + speedLift - lureState.waterColumn) * 0.45,
+  const maxPending = Math.max(0, lureState.depth - 0.04);
+  const pendingPullDepth = clamp(
+    lureState.pendingPullDepth + impulse.pullDistance,
     0,
-    1,
+    maxPending,
   );
+
+  const baseRate =
+    impulse.cadence === 'FAST'
+      ? 0.86
+      : impulse.cadence === 'TWITCH'
+        ? 0.68
+        : impulse.cadence === 'STEADY'
+          ? 0.42
+          : 0.24;
+  const speedMultiplier = clamp(impulse.speedPxPerSec / 650, 0.75, 1.35);
+  const pullSpeedPerSec = baseRate * speedMultiplier;
 
   return {
     ...lureState,
-    depth: nextDepth,
-    waterColumn: nextCol,
     lastCadence: impulse.cadence,
     cadenceTimerSec: 1.4,
     flashPulse: impulse.cadence === 'TWITCH' ? 1.0 : 0.65,
-    velocityDepth: impulse.pullDistance,
+    velocityDepth: Math.max(lureState.velocityDepth, pullSpeedPerSec * 0.5),
+    pendingPullDepth,
+    pullSpeedPerSec,
   };
 }
 
 /**
- * Advances lure vertical buoyancy/sinking when idle between swipes.
+ * Advances smooth lure glide toward shore, water column swimming band, and idle buoyancy.
  */
 export function stepLureState(
   lureState: LureState,
   lureDef: LureDefinition,
   dtSec: number,
 ): LureState {
-  const nextCol = clamp(lureState.waterColumn + lureDef.sinkRatePerSec * dtSec, 0, 1);
   const nextTimer = Math.max(0, lureState.cadenceTimerSec - dtSec);
   const nextFlash = Math.max(0, lureState.flashPulse - dtSec * 1.6);
 
+  let nextDepth = lureState.depth;
+  let nextX = lureState.x;
+  let nextPending = lureState.pendingPullDepth;
+  let nextCol = lureState.waterColumn;
+  let nextVelocity = Math.max(0, lureState.velocityDepth - dtSec * 1.4);
+
+  if (lureState.pendingPullDepth > 0.0001 && dtSec > 0) {
+    const easeFactor = 0.35 + 0.65 * clamp(lureState.pendingPullDepth / 0.14, 0, 1);
+    const activeRate = Math.max(0.1, lureState.pullSpeedPerSec * easeFactor);
+    const stepDepth = Math.min(lureState.pendingPullDepth, activeRate * dtSec);
+
+    nextDepth = clamp(lureState.depth - stepDepth, 0, 1);
+    nextPending = Math.max(0, lureState.pendingPullDepth - stepDepth);
+    nextX = lureState.x * (1 - stepDepth * 0.38);
+    nextVelocity = stepDepth / dtSec;
+
+    const targetMidCol = (lureDef.preferredDepthMin + lureDef.preferredDepthMax) * 0.5;
+    const speedLift =
+      lureState.lastCadence === 'FAST'
+        ? -0.18
+        : lureState.lastCadence === 'TWITCH'
+          ? -0.1
+          : lureState.lastCadence === 'STEADY'
+            ? 0
+            : 0.08;
+    const blend = Math.min(1, stepDepth * 8);
+    nextCol = clamp(
+      lureState.waterColumn + (targetMidCol + speedLift - lureState.waterColumn) * blend,
+      0,
+      1,
+    );
+  } else {
+    nextCol = clamp(lureState.waterColumn + lureDef.sinkRatePerSec * dtSec, 0, 1);
+  }
+
   return {
     ...lureState,
+    x: nextX,
+    depth: nextDepth,
     waterColumn: nextCol,
     cadenceTimerSec: nextTimer,
     lastCadence: nextTimer > 0 ? lureState.lastCadence : null,
     flashPulse: nextFlash,
-    velocityDepth: Math.max(0, lureState.velocityDepth - dtSec * 0.8),
+    velocityDepth: nextVelocity,
+    pendingPullDepth: nextPending,
+    pullSpeedPerSec: nextPending > 0.0001 ? lureState.pullSpeedPerSec : 0,
   };
 }

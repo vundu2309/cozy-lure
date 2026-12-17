@@ -153,6 +153,8 @@ export interface LureState {
   cadenceTimerSec: number;
   flashPulse: number;
   velocityDepth: number;
+  pendingPullDepth: number;
+  pullSpeedPerSec: number;
 }
 
 export interface RetrieveImpulse {

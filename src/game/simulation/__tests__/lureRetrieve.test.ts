@@ -16,7 +16,7 @@ describe('lureRetrieve', () => {
     expect(fast?.cadence).toBe('FAST');
   });
 
-  it('pulls lure closer to shore proportional to swipe distance and speed', () => {
+  it('queues smooth pull proportional to swipe distance and speed without single-frame teleportation', () => {
     const initial: LureState = {
       x: 0.1,
       depth: 0.8,
@@ -25,13 +25,28 @@ describe('lureRetrieve', () => {
       cadenceTimerSec: 0,
       flashPulse: 0,
       velocityDepth: 0,
+      pendingPullDepth: 0,
+      pullSpeedPerSec: 0,
     };
     const lure = getLureById('minnow');
     const shortPull = computeRetrieveImpulse({ dyPx: 45, durationMs: 300, viewportHeightPx: 844 })!;
     const longFastPull = computeRetrieveImpulse({ dyPx: 260, durationMs: 180, viewportHeightPx: 844 })!;
 
-    const afterShort = applyRetrieveImpulse(initial, shortPull, lure);
-    const afterLong = applyRetrieveImpulse(initial, longFastPull, lure);
+    let afterShort = applyRetrieveImpulse(initial, shortPull, lure);
+    let afterLong = applyRetrieveImpulse(initial, longFastPull, lure);
+
+    expect(afterShort.depth).toBe(initial.depth);
+    expect(afterShort.pendingPullDepth).toBeGreaterThan(0);
+    expect(afterLong.pendingPullDepth).toBeGreaterThan(afterShort.pendingPullDepth);
+
+    for (let i = 0; i < 16; i += 1) {
+      const prevShortDepth = afterShort.depth;
+      const prevLongDepth = afterLong.depth;
+      afterShort = stepLureState(afterShort, lure, 0.05);
+      afterLong = stepLureState(afterLong, lure, 0.05);
+      expect(afterShort.depth).toBeLessThanOrEqual(prevShortDepth);
+      expect(afterLong.depth).toBeLessThanOrEqual(prevLongDepth);
+    }
 
     expect(afterShort.depth).toBeLessThan(initial.depth);
     expect(afterLong.depth).toBeLessThan(afterShort.depth);
@@ -46,6 +61,8 @@ describe('lureRetrieve', () => {
       cadenceTimerSec: 0,
       flashPulse: 0,
       velocityDepth: 0,
+      pendingPullDepth: 0,
+      pullSpeedPerSec: 0,
     };
 
     const popperAfter = stepLureState(base, getLureById('topwater_popper'), 1.0);

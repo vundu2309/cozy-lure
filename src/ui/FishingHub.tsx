@@ -37,6 +37,8 @@ interface PointerDrag {
   startY: number;
   lastY: number;
   startTimeMs: number;
+  lastMoveTimeMs: number;
+  consumedDownPx: number;
   isDown: boolean;
 }
 
@@ -112,6 +114,13 @@ export function FishingHub() {
   const holdingPullRef = useRef(false);
   const hitStopUntilRef = useRef(0);
   const jumpCooldownRef = useRef(0);
+  const castChargeRef = useRef(0);
+  const castAimXRef = useRef(0);
+  const hookedFishXRef = useRef(0);
+  const hookedFishFacingRef = useRef<1 | -1>(1);
+  const hookedFishFightVelRef = useRef(0.45);
+  const lureRippleAccumRef = useRef(0);
+  const lastPullSfxAtRef = useRef(0);
 
   const syncPhase = (next: FishingPhase) => {
     phaseRef.current = next;
@@ -144,6 +153,11 @@ export function FishingHub() {
       rodTwitchRef.current = Math.max(0, rodTwitchRef.current - rawDt * 4.5);
       jumpCooldownRef.current = Math.max(0, jumpCooldownRef.current - rawDt);
 
+      if (phaseRef.current === 'READY' && !dragRef.current?.isDown) {
+        castChargeRef.current = Math.max(0, castChargeRef.current - rawDt * 6);
+        castAimXRef.current *= Math.max(0, 1 - rawDt * 6);
+      }
+
       // Advance cranking phase during retrieve & reeling
       if (phaseRef.current === 'REELING') {
         reelCrankPhaseRef.current += rawDt * (holdingPullRef.current ? 16 : 6);
@@ -161,7 +175,12 @@ export function FishingHub() {
         .filter((sp) => sp.ageSec < sp.durationSec);
 
       jumpsRef.current = jumpsRef.current
-        .map((j) => ({ ...j, ageSec: j.ageSec + rawDt }))
+        .map((j) => ({
+          ...j,
+          x: reelRef.current ? hookedFishXRef.current : j.x,
+          depth: reelRef.current ? Math.max(0.06, reelRef.current.fishDistance) : j.depth,
+          ageSec: j.ageSec + rawDt,
+        }))
         .filter((j) => j.ageSec < j.durationSec);
 
       dropletsRef.current = dropletsRef.current
@@ -176,7 +195,7 @@ export function FishingHub() {
 
       if (phaseRef.current === 'CASTING' && castTargetRef.current) {
         const target = castTargetRef.current;
-        castProgressRef.current += dt / target.flightDurationSec;
+        castProgressRef.current += dt / (target.flightDurationSec + 0.24);
         if (castProgressRef.current >= 1) {
           castProgressRef.current = 1;
           lureStateRef.current = {
@@ -187,7 +206,10 @@ export function FishingHub() {
             cadenceTimerSec: 0,
             flashPulse: 0.7,
             velocityDepth: 0,
+            pendingPullDepth: 0,
+            pullSpeedPerSec: 0,
           };
+          lureRippleAccumRef.current = 0;
           ripplesRef.current.push({
             x: target.x,
             depth: target.depth,
@@ -210,12 +232,65 @@ export function FishingHub() {
         lureStateRef.current = stepLureState(lureStateRef.current, lureDef, dt);
         setCadenceBadge(lureStateRef.current.lastCadence);
 
+        if (lureStateRef.current.velocityDepth > 0.04) {
+          lureRippleAccumRef.current += rawDt;
+          if (lureRippleAccumRef.current >= 0.18) {
+            lureRippleAccumRef.current -= 0.18;
+            ripplesRef.current.push({
+              x: lureStateRef.current.x,
+              depth: lureStateRef.current.depth,
+              ageSec: 0,
+              maxAgeSec: 0.75,
+              strength:
+                lureStateRef.current.lastCadence === 'FAST' ||
+                lureStateRef.current.lastCadence === 'TWITCH'
+                  ? 1.05
+                  : 0.7,
+            });
+            if (
+              lureStateRef.current.lastCadence === 'FAST' ||
+              lureStateRef.current.lastCadence === 'TWITCH' ||
+              lureDef.id === 'topwater_popper'
+            ) {
+              spawnDropletBurst(
+                dropletsRef.current,
+                lureStateRef.current.x,
+                lureStateRef.current.depth,
+                3,
+                '#e0fbfc',
+                0.65,
+              );
+            }
+          }
+        } else {
+          lureRippleAccumRef.current = 0;
+        }
+
         if (lureStateRef.current.depth <= 0.06) {
           lureStateRef.current = null;
           setCadenceBadge(null);
           syncPhase('READY');
         }
       } else if (phaseRef.current === 'BITE' && reelRef.current) {
+        hookedFishXRef.current = Math.max(
+          -0.75,
+          Math.min(0.75, hookedFishXRef.current + Math.sin(now * 0.024) * 0.35 * dt),
+        );
+        if (lureStateRef.current) {
+          lureStateRef.current = {
+            ...lureStateRef.current,
+            x: hookedFishXRef.current,
+          };
+          if (Math.random() < rawDt * 4.5) {
+            ripplesRef.current.push({
+              x: hookedFishXRef.current,
+              depth: lureStateRef.current.depth,
+              ageSec: 0,
+              maxAgeSec: 0.7,
+              strength: 1.05,
+            });
+          }
+        }
         reelRef.current = {
           ...reelRef.current,
           biteWindowSec: reelRef.current.biteWindowSec - dt,
@@ -231,14 +306,32 @@ export function FishingHub() {
         reelRef.current = res.reel;
         setTensionPct(Math.round(res.reel.tension * 100));
 
+        const maxLat = 0.62 * Math.max(0.25, res.reel.fishDistance);
+        if (Math.random() < dt * 0.85) {
+          hookedFishFightVelRef.current = -hookedFishFightVelRef.current;
+        }
+        let nextFishX =
+          hookedFishXRef.current +
+          hookedFishFightVelRef.current * dt * (0.6 + res.reel.stamina * 0.6);
+        if (nextFishX > maxLat) {
+          nextFishX = maxLat;
+          hookedFishFightVelRef.current = -Math.abs(hookedFishFightVelRef.current);
+        } else if (nextFishX < -maxLat) {
+          nextFishX = -maxLat;
+          hookedFishFightVelRef.current = Math.abs(hookedFishFightVelRef.current);
+        }
+        hookedFishXRef.current = nextFishX;
+        hookedFishFacingRef.current = hookedFishFightVelRef.current >= 0 ? 1 : -1;
+
         if (lureStateRef.current) {
           lureStateRef.current = {
             ...lureStateRef.current,
+            x: hookedFishXRef.current,
             depth: Math.max(0.06, res.reel.fishDistance),
           };
           if (Math.random() < rawDt * 4) {
             ripplesRef.current.push({
-              x: lureStateRef.current.x,
+              x: hookedFishXRef.current,
               depth: lureStateRef.current.depth,
               ageSec: 0,
               maxAgeSec: 0.8,
@@ -246,7 +339,7 @@ export function FishingHub() {
             });
             spawnDropletBurst(
               dropletsRef.current,
-              lureStateRef.current.x,
+              hookedFishXRef.current,
               lureStateRef.current.depth,
               3,
               '#ffffff',
@@ -259,15 +352,15 @@ export function FishingHub() {
             jumpCooldownRef.current = 1.8 + Math.random() * 1.4;
             jumpsRef.current.push({
               speciesId: res.reel.speciesId,
-              x: lureStateRef.current.x,
+              x: hookedFishXRef.current,
               depth: lureStateRef.current.depth,
               ageSec: 0,
               durationSec: 0.72,
               heightPx: 68,
-              facing: Math.random() > 0.5 ? 1 : -1,
+              facing: hookedFishFacingRef.current,
             });
             splashesRef.current.push({
-              x: lureStateRef.current.x,
+              x: hookedFishXRef.current,
               depth: lureStateRef.current.depth,
               ageSec: 0,
               durationSec: 0.45,
@@ -280,7 +373,7 @@ export function FishingHub() {
           const rolled = rollCaughtFish(res.reel.speciesId, s.selectedMapId);
           soundEngine.playCatch();
           shakeRef.current = 0.45;
-          const startX = lureStateRef.current?.x ?? 0;
+          const startX = hookedFishXRef.current;
           const startDepth = lureStateRef.current?.depth ?? 0.12;
           splashesRef.current.push({
             x: startX,
@@ -294,26 +387,50 @@ export function FishingHub() {
           holdingPullRef.current = false;
           reelRef.current = null;
           lureStateRef.current = null;
+          jumpsRef.current = [];
           pendingCatchRef.current = rolled;
           landingPullRef.current = {
             speciesId: rolled.speciesId,
             startX,
             startDepth,
             progress: 0,
+            facing: hookedFishFacingRef.current,
           };
           syncPhase('LANDING');
         } else if (res.outcome === 'escaped') {
           holdingPullRef.current = false;
           reelRef.current = null;
           lureStateRef.current = null;
+          jumpsRef.current = [];
           setTensionPct(0);
           syncPhase('READY');
         }
       } else if (phaseRef.current === 'LANDING' && landingPullRef.current) {
+        const nextProgress = Math.min(1, landingPullRef.current.progress + rawDt / 0.95);
         landingPullRef.current = {
           ...landingPullRef.current,
-          progress: Math.min(1, landingPullRef.current.progress + rawDt / 0.7),
+          progress: nextProgress,
         };
+        if (nextProgress < 0.65 && Math.random() < rawDt * 18) {
+          const e = 1 - Math.pow(1 - nextProgress, 2.2);
+          const startProj = projectLakePoint(
+            landingPullRef.current.startX,
+            landingPullRef.current.startDepth,
+          );
+          const fx = startProj.x + (218 - startProj.x) * e;
+          const fy =
+            startProj.y + (545 - startProj.y) * e - Math.sin(nextProgress * Math.PI) * 85;
+          dropletsRef.current.push({
+            x: fx + (Math.random() - 0.5) * 28,
+            y: fy + (Math.random() - 0.5) * 18,
+            vx: (Math.random() - 0.5) * 60,
+            vy: 30 + Math.random() * 65,
+            ageSec: 0,
+            maxAgeSec: 0.36 + Math.random() * 0.22,
+            size: 3,
+            color: '#e0fbfc',
+          });
+        }
         if (landingPullRef.current.progress >= 1 && pendingCatchRef.current) {
           const finalCatch = pendingCatchRef.current;
           pendingCatchRef.current = null;
@@ -337,6 +454,11 @@ export function FishingHub() {
         fishesRef.current = aiRes.fishes;
 
         if (aiRes.triggeredStrikeFish && lureStateRef.current && phaseRef.current === 'RETRIEVING') {
+          const struckFish = aiRes.triggeredStrikeFish;
+          fishesRef.current = fishesRef.current.filter((f) => f.uid !== struckFish.uid);
+          hookedFishXRef.current = lureStateRef.current.x;
+          hookedFishFacingRef.current = struckFish.facing;
+          hookedFishFightVelRef.current = (Math.random() > 0.5 ? 1 : -1) * 0.45;
           soundEngine.playBite();
           shakeRef.current = 0.65;
           hitStopUntilRef.current = now + 55;
@@ -363,7 +485,7 @@ export function FishingHub() {
             1.3,
           );
           reelRef.current = createReelState(
-            aiRes.triggeredStrikeFish.speciesId,
+            struckFish.speciesId,
             lureStateRef.current.depth,
           );
           jumpCooldownRef.current = 0.8;
@@ -393,6 +515,11 @@ export function FishingHub() {
             lureState: lureStateRef.current,
             castTarget: castTargetRef.current,
             castProgress: castProgressRef.current,
+            castCharge: castChargeRef.current,
+            castAimX: castAimXRef.current,
+            hookedFishX: hookedFishXRef.current,
+            hookedFishFacing: hookedFishFacingRef.current,
+            isPullingReel: holdingPullRef.current,
             fishes: fishesRef.current,
             ripples: ripplesRef.current,
             droplets: dropletsRef.current,
@@ -421,12 +548,15 @@ export function FishingHub() {
     if (lurePickerOpen) setLurePickerOpen(false);
     if (phaseRef.current === 'CAUGHT' || phaseRef.current === 'LANDING') return;
 
+    const now = performance.now();
     dragRef.current = {
       id: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       lastY: e.clientY,
-      startTimeMs: performance.now(),
+      startTimeMs: now,
+      lastMoveTimeMs: now,
+      consumedDownPx: 0,
       isDown: true,
     };
 
@@ -442,12 +572,48 @@ export function FishingHub() {
     const drag = dragRef.current;
     if (!drag || !drag.isDown || drag.id !== e.pointerId) return;
 
+    const now = performance.now();
     const dx = e.clientX - drag.startX;
+    const viewportHeight = containerRef.current?.clientHeight || 844;
     rodTiltRef.current = Math.max(-1, Math.min(1, dx / 120));
 
-    if (phaseRef.current === 'REELING') {
+    if (phaseRef.current === 'READY') {
+      if (e.clientY < drag.startY) {
+        castChargeRef.current = Math.min(1, (drag.startY - e.clientY) / (viewportHeight * 0.34));
+        castAimXRef.current = Math.max(-1, Math.min(1, dx / 130));
+      } else {
+        castChargeRef.current = 0;
+        castAimXRef.current = 0;
+      }
+    } else if (phaseRef.current === 'RETRIEVING' && lureStateRef.current) {
+      const dyStep = e.clientY - drag.lastY;
+      const dtStepMs = Math.max(16, now - drag.lastMoveTimeMs);
+      if (dyStep >= 10) {
+        const rodStats = getRodStats(rodLevel);
+        const impulse = computeRetrieveImpulse(
+          { dyPx: dyStep, durationMs: dtStepMs, viewportHeightPx: viewportHeight },
+          rodStats.lureAction,
+        );
+        if (impulse) {
+          const lureDef = getLureById(equippedLureId);
+          lureStateRef.current = applyRetrieveImpulse(lureStateRef.current, impulse, lureDef);
+          setCadenceBadge(impulse.cadence);
+          rodTwitchRef.current =
+            impulse.cadence === 'TWITCH' || impulse.cadence === 'FAST' ? 0.9 : 0.45;
+          reelCrankPhaseRef.current += impulse.cadence === 'FAST' ? 1.4 : 0.8;
+          if (now - lastPullSfxAtRef.current >= 220) {
+            soundEngine.playLurePull();
+            lastPullSfxAtRef.current = now;
+          }
+          drag.consumedDownPx += dyStep;
+          drag.lastY = e.clientY;
+          drag.lastMoveTimeMs = now;
+        }
+      }
+    } else if (phaseRef.current === 'REELING') {
       holdingPullRef.current = e.clientY >= drag.lastY - 2;
       drag.lastY = e.clientY;
+      drag.lastMoveTimeMs = now;
     }
   };
 
@@ -455,6 +621,8 @@ export function FishingHub() {
     holdingPullRef.current = false;
     const drag = dragRef.current;
     dragRef.current = null;
+    castChargeRef.current = 0;
+    castAimXRef.current = 0;
     if (!drag || drag.id !== e.pointerId) return;
 
     const dx = e.clientX - drag.startX;
@@ -472,42 +640,47 @@ export function FishingHub() {
         syncPhase('CASTING');
       }
     } else if (phaseRef.current === 'RETRIEVING' && lureStateRef.current) {
-      const rodStats = getRodStats(rodLevel);
-      const impulse = computeRetrieveImpulse(
-        { dyPx: dy, durationMs, viewportHeightPx: viewportHeight },
-        rodStats.lureAction,
-      );
-      if (impulse) {
-        const lureDef = getLureById(equippedLureId);
-        lureStateRef.current = applyRetrieveImpulse(lureStateRef.current, impulse, lureDef);
-        setCadenceBadge(impulse.cadence);
-        rodTwitchRef.current = impulse.cadence === 'TWITCH' || impulse.cadence === 'FAST' ? 1 : 0.55;
-        reelCrankPhaseRef.current += impulse.cadence === 'FAST' ? 2.4 : 1.3;
-        soundEngine.playLurePull();
-        ripplesRef.current.push({
-          x: lureStateRef.current.x,
-          depth: lureStateRef.current.depth,
-          ageSec: 0,
-          maxAgeSec: 0.85,
-          strength: impulse.cadence === 'FAST' || impulse.cadence === 'TWITCH' ? 1.2 : 0.75,
-        });
-        if (impulse.cadence === 'FAST' || impulse.cadence === 'TWITCH') {
-          spawnDropletBurst(
-            dropletsRef.current,
-            lureStateRef.current.x,
-            lureStateRef.current.depth,
-            5,
-            '#e0fbfc',
-            0.75,
-          );
-          if (equippedLureId === 'topwater_popper') {
-            splashesRef.current.push({
-              x: lureStateRef.current.x,
-              depth: lureStateRef.current.depth,
-              ageSec: 0,
-              durationSec: 0.35,
-              scale: 0.6,
-            });
+      const remainingDy = Math.max(0, dy - drag.consumedDownPx);
+      if (remainingDy >= 10) {
+        const rodStats = getRodStats(rodLevel);
+        const impulse = computeRetrieveImpulse(
+          { dyPx: remainingDy, durationMs, viewportHeightPx: viewportHeight },
+          rodStats.lureAction,
+        );
+        if (impulse) {
+          const lureDef = getLureById(equippedLureId);
+          lureStateRef.current = applyRetrieveImpulse(lureStateRef.current, impulse, lureDef);
+          setCadenceBadge(impulse.cadence);
+          rodTwitchRef.current =
+            impulse.cadence === 'TWITCH' || impulse.cadence === 'FAST' ? 1 : 0.55;
+          reelCrankPhaseRef.current += impulse.cadence === 'FAST' ? 2.4 : 1.3;
+          soundEngine.playLurePull();
+          ripplesRef.current.push({
+            x: lureStateRef.current.x,
+            depth: lureStateRef.current.depth,
+            ageSec: 0,
+            maxAgeSec: 0.85,
+            strength:
+              impulse.cadence === 'FAST' || impulse.cadence === 'TWITCH' ? 1.2 : 0.75,
+          });
+          if (impulse.cadence === 'FAST' || impulse.cadence === 'TWITCH') {
+            spawnDropletBurst(
+              dropletsRef.current,
+              lureStateRef.current.x,
+              lureStateRef.current.depth,
+              5,
+              '#e0fbfc',
+              0.75,
+            );
+            if (equippedLureId === 'topwater_popper') {
+              splashesRef.current.push({
+                x: lureStateRef.current.x,
+                depth: lureStateRef.current.depth,
+                ageSec: 0,
+                durationSec: 0.35,
+                scale: 0.6,
+              });
+            }
           }
         }
       }
@@ -545,6 +718,8 @@ export function FishingHub() {
         onPointerCancel={() => {
           holdingPullRef.current = false;
           dragRef.current = null;
+          castChargeRef.current = 0;
+          castAimXRef.current = 0;
         }}
       />
 

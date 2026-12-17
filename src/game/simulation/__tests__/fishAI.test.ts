@@ -41,6 +41,8 @@ describe('fishAI', () => {
       cadenceTimerSec: 1.0,
       flashPulse: 0.8,
       velocityDepth: 0.1,
+      pendingPullDepth: 0,
+      pullSpeedPerSec: 0,
     };
     const wrongLureState: LureState = {
       ...matchedLureState,
@@ -77,6 +79,8 @@ describe('fishAI', () => {
       cadenceTimerSec: 1.4,
       flashPulse: 1,
       velocityDepth: 0.08,
+      pendingPullDepth: 0,
+      pullSpeedPerSec: 0,
     };
 
     let fishes: ActiveFishEntity[] = [

@@ -56,6 +56,7 @@ export interface LandingPullAnim {
   startX: number;
   startDepth: number;
   progress: number; // 0..1
+  facing: 1 | -1;
 }
 
 export interface FishingRenderState {
@@ -65,6 +66,11 @@ export interface FishingRenderState {
   lureState: LureState | null;
   castTarget: CastTarget | null;
   castProgress: number; // 0..1
+  castCharge: number; // 0..1 pullback while dragging UP in READY
+  castAimX: number; // -1..1 lateral aim while charging
+  hookedFishX: number; // -0.78..0.78 lateral fight offset
+  hookedFishFacing: 1 | -1;
+  isPullingReel: boolean;
   fishes: ActiveFishEntity[];
   ripples: RippleParticle[];
   droplets: DropletParticle[];
@@ -77,6 +83,80 @@ export interface FishingRenderState {
   reelCrankPhase: number; // radians for two-handed cranking animation
   showSwipeHint: 'up' | 'down' | null;
   shakeTrauma: number;
+}
+
+function clampUnit(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function getFishMouthWorldPos(
+  cx: number,
+  cy: number,
+  drawW: number,
+  drawH: number,
+  facing: 1 | -1,
+  worldAngleRad: number,
+): { x: number; y: number } {
+  // All 7 fish sprites face RIGHT (+x) with mouth at (+0.46 * w, +0.05 * h)
+  const localX = 0.46 * drawW * facing;
+  const localY = 0.05 * drawH;
+  const cos = Math.cos(worldAngleRad);
+  const sin = Math.sin(worldAngleRad);
+  return {
+    x: cx + localX * cos - localY * sin,
+    y: cy + localX * sin + localY * cos,
+  };
+}
+
+function drawHookedFishSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: HTMLImageElement | HTMLCanvasElement,
+  cx: number,
+  cy: number,
+  drawW: number,
+  drawH: number,
+  facing: 1 | -1,
+  worldAngleRad: number,
+  timeSec: number,
+  thrashAmp: number,
+  thrashFreq: number,
+  waterClipY?: number,
+): void {
+  const rawW = sprite instanceof HTMLImageElement ? sprite.naturalWidth : sprite.width;
+  const rawH = sprite instanceof HTMLImageElement ? sprite.naturalHeight : sprite.height;
+  if (rawW <= 0 || rawH <= 0) return;
+
+  ctx.save();
+  if (waterClipY !== undefined) {
+    ctx.beginPath();
+    ctx.rect(0, 0, LOGICAL_WIDTH, waterClipY);
+    ctx.clip();
+  }
+
+  ctx.translate(cx, cy);
+  ctx.rotate(worldAngleRad);
+  ctx.scale(facing, 1);
+
+  const slices = 10;
+  const srcSliceW = rawW / slices;
+  const dstSliceW = drawW / slices;
+  for (let s = 0; s < slices; s += 1) {
+    const tailFactor = Math.pow(1 - s / (slices - 1), 1.8);
+    const waveY = Math.sin(timeSec * thrashFreq - s * 0.55) * thrashAmp * tailFactor;
+    ctx.drawImage(
+      sprite,
+      s * srcSliceW,
+      0,
+      srcSliceW + 0.5,
+      rawH,
+      -drawW * 0.5 + s * dstSliceW,
+      -drawH * 0.5 + waveY,
+      dstSliceW + 0.8,
+      drawH,
+    );
+  }
+
+  ctx.restore();
 }
 
 function drawFishShadow(
@@ -304,24 +384,6 @@ export function renderFishingScene(
     );
   }
 
-  // P1: Fish Breach / Jump during REELING
-  for (const j of state.jumps) {
-    const t = j.ageSec / j.durationSec;
-    if (t >= 1) continue;
-    const proj = projectLakePoint(j.x, j.depth);
-    const jumpArcY = Math.sin(t * Math.PI) * j.heightPx * proj.scale;
-    const fishSprite = getSpriteSource(`fish_${j.speciesId}`);
-    const drawW = 110 * proj.scale;
-    const drawH = 55 * proj.scale;
-    const angle = (t - 0.5) * -1.4 * j.facing;
-    ctx.save();
-    ctx.translate(proj.x, proj.y - jumpArcY);
-    ctx.scale(j.facing, 1);
-    ctx.rotate(angle);
-    ctx.drawImage(fishSprite, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
-    ctx.restore();
-  }
-
   // P2 Ambient: Dragonfly darting & hovering over foreground lily pads
   const dragonfly = getSpriteSource('vfx_dragonfly');
   const dfX = 118 + Math.sin(state.timeSec * 0.85) * 65 + Math.cos(state.timeSec * 2.1) * 18;
@@ -340,38 +402,85 @@ export function renderFishingScene(
   const rodRawW = rodImg instanceof HTMLImageElement ? rodImg.naturalWidth : rodImg.width;
   const rodRawH = rodImg instanceof HTMLImageElement ? rodImg.naturalHeight : rodImg.height;
 
-  // Dynamic bend parameters driven by cast whip, retrieve twitch, and reeling tension
+  // Dynamic bend parameters driven by cast anticipation/whip, retrieve twitch, reeling tension & landing hoist
   const tension = state.reel?.tension ?? 0;
   let bendX = state.rodTiltX * 26;
   let bendY = 0;
 
-  if (state.phase === 'CASTING') {
-    if (state.castProgress < 0.25) {
-      // Pull-back anticipation
-      bendX += 14;
-      bendY -= 26;
+  // Subtle two-handed reeling crank bobbing
+  const crankBobX =
+    Math.cos(state.reelCrankPhase) *
+    (state.phase === 'REELING' || state.phase === 'RETRIEVING' ? 4.5 : 0);
+  const crankBobY =
+    Math.sin(state.reelCrankPhase) *
+    (state.phase === 'REELING' || state.phase === 'RETRIEVING' ? 4.5 : 0);
+
+  let rodAnchorX = 270 + state.rodTiltX * 24 + crankBobX * 0.35;
+  let rodAnchorY = 968 + crankBobY * 0.4;
+  let rodAngle = state.rodTiltX * 0.065;
+  let rodScale = 1;
+
+  if (state.phase === 'READY' && state.castCharge > 0.01) {
+    const c = clampUnit(state.castCharge, 0, 1);
+    rodAnchorY += c * 64;
+    rodAnchorX += c * 34 + state.castAimX * 28;
+    rodAngle += c * 0.28 + state.castAimX * 0.14;
+    rodScale = 1 + c * 0.08;
+    bendX += c * 55;
+    bendY += c * 38;
+  } else if (state.phase === 'CASTING') {
+    const t = clampUnit(state.castProgress, 0, 1);
+    const aim = state.castTarget?.x ?? 0;
+    if (t < 0.18) {
+      // Stage 1: Backswing load
+      const p = t / 0.18;
+      rodAnchorY += 68 * p;
+      rodAnchorX += 38 * p;
+      rodAngle += 0.34 * p;
+      rodScale = 1 + 0.09 * p;
+      bendX += 64 * p;
+      bendY += 42 * p;
+    } else if (t < 0.44) {
+      // Stage 2: Explosive forward whip swing
+      const p = (t - 0.18) / 0.26;
+      const e = 1 - Math.pow(1 - p, 3);
+      rodAnchorY += 68 + (-72 - 68) * e;
+      rodAnchorX += 38 + (aim * 55 - 24 - 38) * e;
+      rodAngle += 0.34 + (-0.24 + aim * 0.28 - 0.34) * e;
+      rodScale = 1.09 + (0.9 - 1.09) * e;
+      bendX += 64 + (-58 + aim * 45 - 64) * e;
+      bendY += 42 + (-28 + Math.sin(p * Math.PI) * 56 - 42) * e;
     } else {
-      // Whip forward
-      const whip = Math.sin(((state.castProgress - 0.25) / 0.75) * Math.PI);
-      bendX -= whip * 28;
-      bendY += whip * 38;
+      // Stage 3: Damped follow-through settle
+      const p = (t - 0.44) / 0.56;
+      const settle = 1 - p;
+      const bounce = Math.sin(p * Math.PI * 2.5) * settle * 24;
+      rodAnchorY += -72 * settle;
+      rodAnchorX += (aim * 55 - 24) * settle;
+      rodAngle += (-0.24 + aim * 0.28) * settle;
+      rodScale = 1 - 0.1 * settle;
+      bendX += (-58 + aim * 45) * settle;
+      bendY += -28 * settle + bounce;
     }
   } else if (state.phase === 'BITE' || state.phase === 'REELING') {
     const thrash = Math.sin(state.timeSec * 24) * (8 + tension * 14);
-    bendX -= 12 + tension * 22 + thrash * 0.5;
-    bendY += 28 + tension * 46 + Math.abs(thrash) * 0.6;
+    const pullLift = state.isPullingReel ? 16 + tension * 18 : 0;
+    rodAnchorY -= pullLift;
+    rodAngle += state.isPullingReel ? 0.06 * (state.hookedFishX >= 0 ? -1 : 1) : 0;
+    bendX += state.hookedFishX * 38 - 10 - tension * 18 + thrash * 0.5;
+    bendY += 30 + tension * 48 + Math.abs(thrash) * 0.6;
+  } else if (state.phase === 'LANDING' && state.landingPull) {
+    const t = clampUnit(state.landingPull.progress, 0, 1);
+    const lift = Math.sin(Math.min(1, t * 1.35) * Math.PI * 0.5);
+    rodAnchorY -= lift * 86;
+    rodAngle += lift * 0.12;
+    rodScale = 1 + lift * 0.04;
+    bendX -= 14 * (1 - t * 0.4);
+    bendY += 22 * (1 - t * 0.5);
   } else if (state.rodTwitch > 0.01) {
     bendX -= state.rodTwitch * 18;
     bendY += state.rodTwitch * 24;
   }
-
-  // Subtle two-handed reeling crank bobbing
-  const crankBobX = Math.cos(state.reelCrankPhase) * (state.phase === 'REELING' || state.phase === 'RETRIEVING' ? 4.5 : 0);
-  const crankBobY = Math.sin(state.reelCrankPhase) * (state.phase === 'REELING' || state.phase === 'RETRIEVING' ? 4.5 : 0);
-
-  const rodAnchorX = 270 + state.rodTiltX * 24 + crankBobX * 0.35;
-  const rodAnchorY = 968 + crankBobY * 0.4;
-  const rodAngle = state.rodTiltX * 0.065 + (state.phase === 'CASTING' && state.castProgress < 0.25 ? 0.06 : 0);
 
   const drawW = 572;
   const drawH = 487;
@@ -379,38 +488,69 @@ export function renderFishingScene(
   const drawTop = -460;
 
   // Compute exact bent tip coordinates in world space (tip sits at 43% across top of rod_fpv)
-  const tipLocalX = drawLeft + 0.43 * drawW + bendX;
-  const tipLocalY = drawTop + 4 + bendY;
+  const tipLocalX = (drawLeft + 0.43 * drawW + bendX) * rodScale;
+  const tipLocalY = (drawTop + 4 + bendY) * rodScale;
   const cosA = Math.cos(rodAngle);
   const sinA = Math.sin(rodAngle);
   const rodTipX = rodAnchorX + tipLocalX * cosA - tipLocalY * sinA;
   const rodTipY = rodAnchorY + tipLocalX * sinA + tipLocalY * cosA;
 
-  // 5. Real Lure Sprite during CASTING / RETRIEVING / BITE / REELING
+  // Cast whip motion-whoosh arc behind rod tip during Stage 2
+  if (state.phase === 'CASTING' && state.castProgress >= 0.2 && state.castProgress <= 0.42) {
+    const whooshAlpha = Math.sin(((state.castProgress - 0.2) / 0.22) * Math.PI) * 0.55;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 252, 230, ${whooshAlpha.toFixed(2)})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(rodTipX + 46, rodTipY - 38);
+    ctx.quadraticCurveTo(rodTipX + 18, rodTipY - 22, rodTipX, rodTipY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. Real Lure Sprite, Hooked Fighting Fish, and Exact Line-to-Mouth Rendering
   const lureSprite = getSpriteSource(`lure_${state.lureId}`);
 
   if (state.phase === 'CASTING' && state.castTarget) {
-    const targetProj = projectLakePoint(state.castTarget.x, state.castTarget.depth);
-    const t = state.castProgress;
-    const arcY = -Math.sin(t * Math.PI) * 168;
-    const lx = rodTipX + (targetProj.x - rodTipX) * t;
-    const ly = rodTipY + (targetProj.y - rodTipY) * t + arcY;
-    const lureScale = 0.85 * (1 - t) + targetProj.scale * t;
-    const sz = Math.max(14, 34 * lureScale);
+    if (state.castProgress < 0.26) {
+      // Lure swings hooked near rod tip during backswing & early whip
+      const lx = rodTipX + 6;
+      const ly = rodTipY + 18;
+      ctx.strokeStyle = 'rgba(240, 250, 255, 0.78)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(rodTipX, rodTipY);
+      ctx.lineTo(lx, ly);
+      ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(240, 250, 255, 0.78)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(rodTipX, rodTipY);
-    ctx.quadraticCurveTo((rodTipX + lx) * 0.5, Math.min(rodTipY, ly) - 48, lx, ly);
-    ctx.stroke();
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(state.rodTiltX * 0.3);
+      ctx.drawImage(lureSprite, -13, -13, 26, 26);
+      ctx.restore();
+    } else {
+      const targetProj = projectLakePoint(state.castTarget.x, state.castTarget.depth);
+      const flightT = clampUnit((state.castProgress - 0.26) / 0.74, 0, 1);
+      const arcY = -Math.sin(flightT * Math.PI) * 168;
+      const lx = rodTipX + (targetProj.x - rodTipX) * flightT;
+      const ly = rodTipY + (targetProj.y - rodTipY) * flightT + arcY;
+      const lureScale = 0.85 * (1 - flightT) + targetProj.scale * flightT;
+      const sz = Math.max(14, 34 * lureScale);
 
-    ctx.save();
-    ctx.translate(lx, ly);
-    ctx.rotate(t * 6.5);
-    ctx.drawImage(lureSprite, -sz * 0.5, -sz * 0.5, sz, sz);
-    ctx.restore();
-  } else if (state.lureState && state.phase !== 'READY' && state.phase !== 'CAUGHT' && state.phase !== 'LANDING') {
+      ctx.strokeStyle = 'rgba(240, 250, 255, 0.78)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(rodTipX, rodTipY);
+      ctx.quadraticCurveTo((rodTipX + lx) * 0.5, Math.min(rodTipY, ly) - 48, lx, ly);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(flightT * 6.5);
+      ctx.drawImage(lureSprite, -sz * 0.5, -sz * 0.5, sz, sz);
+      ctx.restore();
+    }
+  } else if (state.phase === 'RETRIEVING' && state.lureState) {
     const proj = projectLakePoint(state.lureState.x, state.lureState.depth);
     const sinkOffset = state.lureState.waterColumn * 14 * proj.scale;
     const wobble =
@@ -424,10 +564,9 @@ export function renderFishingScene(
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(rodTipX, rodTipY);
-    const slack = state.phase === 'RETRIEVING' ? 32 : 6;
     ctx.quadraticCurveTo(
       (rodTipX + lx) * 0.5,
-      Math.max(LAKE_HORIZON_Y, (rodTipY + ly) * 0.5 + slack),
+      Math.max(LAKE_HORIZON_Y, (rodTipY + ly) * 0.5 + 32),
       lx,
       ly,
     );
@@ -453,37 +592,164 @@ export function renderFishingScene(
     ctx.globalAlpha = state.lureState.waterColumn > 0.55 ? 0.78 : 0.96;
     ctx.drawImage(lureSprite, -sz * 0.5, -sz * 0.5, sz, sz);
     ctx.restore();
+  } else if ((state.phase === 'BITE' || state.phase === 'REELING') && state.reel) {
+    const activeJump = state.jumps.find((j) => j.ageSec < j.durationSec);
+    const fishDist = Math.max(0.06, state.reel.fishDistance);
+    const proj = projectLakePoint(state.hookedFishX, fishDist);
+    const fishSprite = getSpriteSource(`fish_${state.reel.speciesId}`);
 
-    if (state.phase === 'BITE' || state.phase === 'REELING') {
+    let mouth: { x: number; y: number };
+
+    if (activeJump) {
+      // Case A: Breaching airborne hooked fish with line locked to mouth
+      const jt = activeJump.ageSec / activeJump.durationSec;
+      const jumpArcY = Math.sin(jt * Math.PI) * activeJump.heightPx * proj.scale;
+      const fw = Math.max(68, 128 * proj.scale);
+      const fh = Math.max(34, 64 * proj.scale);
+      const worldAngle = (jt - 0.5) * 1.15 * activeJump.facing - 0.25 * activeJump.facing;
+
+      drawHookedFishSprite(
+        ctx,
+        fishSprite,
+        proj.x,
+        proj.y - jumpArcY,
+        fw,
+        fh,
+        activeJump.facing,
+        worldAngle,
+        state.timeSec,
+        7 * proj.scale,
+        24,
+      );
+      mouth = getFishMouthWorldPos(
+        proj.x,
+        proj.y - jumpArcY,
+        fw,
+        fh,
+        activeJump.facing,
+        worldAngle,
+      );
+    } else {
+      // Case B: Pulling hooked fish up onto the water surface
+      const emerge = clampUnit(1 - (fishDist - 0.06) / 0.65, 0.25, 1.0);
+      const pullLift = state.isPullingReel ? 9 * proj.scale : 0;
+      const fw = Math.max(66, 126 * proj.scale);
+      const fh = Math.max(33, 63 * proj.scale);
+      const fx = proj.x;
+      const fy = proj.y + fh * (0.28 - emerge * 0.38) - pullLift;
+      const noseUp = -0.32 - emerge * 0.26 - (state.isPullingReel ? 0.14 : 0);
+      const worldAngle = state.hookedFishFacing === 1 ? noseUp : -noseUp;
+
+      // Churning white water wake behind & around surfacing fish
+      ctx.save();
+      ctx.strokeStyle = 'rgba(240, 255, 252, 0.62)';
+      ctx.lineWidth = Math.max(1.8, 3 * proj.scale);
+      ctx.beginPath();
+      ctx.ellipse(
+        proj.x - state.hookedFishFacing * 10 * proj.scale,
+        proj.y + 3 * proj.scale,
+        fw * 0.42,
+        Math.max(4, 10 * proj.scale),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.stroke();
+      ctx.restore();
+
+      drawHookedFishSprite(
+        ctx,
+        fishSprite,
+        fx,
+        fy,
+        fw,
+        fh,
+        state.hookedFishFacing,
+        worldAngle,
+        state.timeSec,
+        (5 + tension * 5) * proj.scale,
+        22,
+        proj.y + fh * 0.14,
+      );
+
+      // Bright water-surface foam collar right at surface cutline
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = Math.max(2, 3.2 * proj.scale);
+      ctx.beginPath();
+      ctx.moveTo(proj.x - fw * 0.34, proj.y + 2);
+      ctx.quadraticCurveTo(proj.x, proj.y + 6 * proj.scale, proj.x + fw * 0.34, proj.y + 2);
+      ctx.stroke();
+      ctx.restore();
+
+      mouth = getFishMouthWorldPos(fx, fy, fw, fh, state.hookedFishFacing, worldAngle);
+    }
+
+    // Taut fishing line directly from rod tip to fish's exact mouth
+    const midVib = Math.sin(state.timeSec * 55) * tension * 2;
+    ctx.strokeStyle = tension > 0.75 ? 'rgba(255, 210, 170, 0.92)' : 'rgba(240, 252, 255, 0.88)';
+    ctx.lineWidth = tension > 0.75 ? 2.1 : 1.7;
+    ctx.beginPath();
+    ctx.moveTo(rodTipX, rodTipY);
+    ctx.quadraticCurveTo((rodTipX + mouth.x) * 0.5 + midVib, (rodTipY + mouth.y) * 0.5 + 3, mouth.x, mouth.y);
+    ctx.stroke();
+
+    // Hooked lure tucked directly at fish's mouth
+    const lureSz = Math.max(12, 22 * proj.scale);
+    ctx.save();
+    ctx.translate(mouth.x, mouth.y);
+    ctx.rotate(state.hookedFishFacing * 0.25);
+    ctx.drawImage(lureSprite, -lureSz * 0.5, -lureSz * 0.5, lureSz, lureSz);
+    ctx.restore();
+
+    if (state.phase === 'BITE') {
       const bounce = Math.abs(Math.sin(state.timeSec * 14)) * 6;
       ctx.fillStyle = '#ffe58f';
-      ctx.fillRect(Math.round(lx - 3), Math.round(ly - 34 - bounce), 6, 16);
-      ctx.fillRect(Math.round(lx - 3), Math.round(ly - 14 - bounce), 6, 6);
+      ctx.fillRect(Math.round(mouth.x - 3), Math.round(mouth.y - 36 - bounce), 6, 16);
+      ctx.fillRect(Math.round(mouth.x - 3), Math.round(mouth.y - 16 - bounce), 6, 6);
     }
   }
 
-  // P1: Landing Pull Animation (fish arcs out of water toward camera!)
+  // P1: Landing Pull Animation (hoist fish completely out of water dangling by its mouth!)
   if (state.phase === 'LANDING' && state.landingPull) {
-    const t = state.landingPull.progress;
+    const t = clampUnit(state.landingPull.progress, 0, 1);
+    const e = 1 - Math.pow(1 - t, 2.2);
     const startProj = projectLakePoint(state.landingPull.startX, state.landingPull.startDepth);
-    const fx = startProj.x + (270 - startProj.x) * t;
-    const fy = startProj.y + (440 - startProj.y) * t - Math.sin(t * Math.PI) * 140;
-    const scale = startProj.scale * (1 - t) + 1.55 * t;
+    const fx = startProj.x + (218 - startProj.x) * e;
+    const fy = startProj.y + (545 - startProj.y) * e - Math.sin(t * Math.PI) * 85;
+    const scale = startProj.scale * (1 - e) + 1.38 * e;
     const fishSprite = getSpriteSource(`fish_${state.landingPull.speciesId}`);
     const fw = 150 * scale;
     const fh = 75 * scale;
+    const worldAngle = -1.04 + Math.sin(t * Math.PI * 6) * 0.12;
 
-    ctx.strokeStyle = 'rgba(240, 250, 255, 0.85)';
+    drawHookedFishSprite(
+      ctx,
+      fishSprite,
+      fx,
+      fy,
+      fw,
+      fh,
+      1,
+      worldAngle,
+      state.timeSec,
+      11 * scale,
+      26,
+    );
+
+    const mouth = getFishMouthWorldPos(fx, fy, fw, fh, 1, worldAngle);
+
+    ctx.strokeStyle = 'rgba(240, 252, 255, 0.9)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(rodTipX, rodTipY);
-    ctx.lineTo(fx, fy);
+    ctx.lineTo(mouth.x, mouth.y);
     ctx.stroke();
 
+    const lureSz = Math.max(14, 24 * scale);
     ctx.save();
-    ctx.translate(fx, fy);
-    ctx.rotate(Math.sin(t * Math.PI * 5) * 0.16);
-    ctx.drawImage(fishSprite, -fw * 0.5, -fh * 0.5, fw, fh);
+    ctx.translate(mouth.x, mouth.y);
+    ctx.drawImage(lureSprite, -lureSz * 0.5, -lureSz * 0.5, lureSz, lureSz);
     ctx.restore();
   }
 
@@ -501,6 +767,7 @@ export function renderFishingScene(
   ctx.save();
   ctx.translate(rodAnchorX, rodAnchorY);
   ctx.rotate(rodAngle);
+  ctx.scale(rodScale, rodScale);
 
   if (rodRawW > 0 && rodRawH > 0) {
     const splitRatio = 0.6; // top 60% bends parabolically, bottom 40% holds hands & reel
