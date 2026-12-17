@@ -116,6 +116,8 @@ test.describe('Cozy Lure Mobile Portrait Flow (390x844)', () => {
     await tapLogical(page, 'camp-canvas', 126, 636);
     await expect(page.getByTestId('tank-hub')).toBeVisible();
     await page.waitForTimeout(350);
+    await tapLogical(page, 'tank-canvas', 194, 233);
+    await expect(page.getByTestId('tank-fish-card')).toBeVisible();
     await page.screenshot({ path: 'test-results/03-glass-tank.png' });
     await page.getByTestId('btn-back-camp').click();
     await expect(page.getByTestId('camp-canvas')).toBeVisible();

@@ -4,10 +4,10 @@ import { getTankStats } from '@/data/upgrades';
 import { soundEngine } from '@/game/audio/soundEngine';
 import { clientToLogical, preparePixelCanvas } from '@/game/renderer/pixelCanvas';
 import {
-  buildTankSwimmers,
   hitTestTankFish,
   renderTankScene,
   stepTankSwimmers,
+  syncTankSwimmers,
   type TankFishSwim,
   type TankTapRipple,
 } from '@/game/renderer/tankScene';
@@ -40,11 +40,11 @@ export function GlassTankHub() {
   selectedUidRef.current = selectedUid;
 
   useEffect(() => {
-    swimmersRef.current = buildTankSwimmers(tankFish);
-    if (selectedUid && !tankFish.some((f) => f.uid === selectedUid)) {
+    swimmersRef.current = syncTankSwimmers(swimmersRef.current, tankFish);
+    if (selectedUidRef.current && !tankFish.some((f) => f.uid === selectedUidRef.current)) {
       setSelectedUid(null);
     }
-  }, [tankFish, selectedUid]);
+  }, [tankFish]);
 
   useEffect(() => {
     let rafId = 0;

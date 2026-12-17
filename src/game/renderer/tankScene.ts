@@ -27,22 +27,45 @@ export interface TankTapRipple {
   maxAgeSec: number;
 }
 
+function createTankSwimmer(fish: CaughtFish, idx: number): TankFishSwim {
+  const seed = (idx * 73 + fish.lengthCm * 3) % 100;
+  const facing: 1 | -1 = idx % 2 === 0 ? 1 : -1;
+  return {
+    fish,
+    x: 92 + ((seed * 3.4) % 350),
+    y: 230 + ((idx * 94) % 470),
+    z: ((idx * 31) % 10) / 10,
+    vx: facing * (22 + (idx % 3) * 11),
+    vy: (idx % 2 === 0 ? 1 : -1) * (5 + (idx % 3) * 2),
+    facing,
+    renderScaleX: facing,
+    phaseOffset: idx * 1.37,
+    burstTimerSec: 0,
+  };
+}
+
 export function buildTankSwimmers(tankFish: CaughtFish[]): TankFishSwim[] {
+  return tankFish.map((fish, idx) => createTankSwimmer(fish, idx));
+}
+
+export function syncTankSwimmers(
+  existing: TankFishSwim[],
+  tankFish: CaughtFish[],
+): TankFishSwim[] {
+  const existingMap = new Map<string, TankFishSwim>();
+  for (const swimmer of existing) {
+    existingMap.set(swimmer.fish.uid, swimmer);
+  }
+
   return tankFish.map((fish, idx) => {
-    const seed = (idx * 73 + fish.lengthCm * 3) % 100;
-    const facing: 1 | -1 = idx % 2 === 0 ? 1 : -1;
-    return {
-      fish,
-      x: 92 + ((seed * 3.4) % 350),
-      y: 230 + ((idx * 94) % 470),
-      z: ((idx * 31) % 10) / 10,
-      vx: facing * (22 + (idx % 3) * 11),
-      vy: (idx % 2 === 0 ? 1 : -1) * (5 + (idx % 3) * 2),
-      facing,
-      renderScaleX: facing,
-      phaseOffset: idx * 1.37,
-      burstTimerSec: 0,
-    };
+    const prev = existingMap.get(fish.uid);
+    if (prev) {
+      return {
+        ...prev,
+        fish,
+      };
+    }
+    return createTankSwimmer(fish, idx);
   });
 }
 
@@ -220,12 +243,16 @@ export function renderTankScene(
     if (isSelected) {
       const pad = 4;
       const outline = getSpriteOutlineCanvas(spriteKey, rawSprite, '#ffe58f', pad);
-      ctx.drawImage(
+      drawUndulatingFish(
+        ctx,
         outline,
-        -drawW * 0.5 - pad,
-        -drawH * 0.5 - pad,
+        outline.width,
+        outline.height,
         drawW + pad * 2,
         drawH + pad * 2,
+        timeSec,
+        s.phaseOffset,
+        isBursting,
       );
     }
 
