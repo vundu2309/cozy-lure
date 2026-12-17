@@ -1,7 +1,7 @@
 export const LOGICAL_WIDTH = 540;
 export const LOGICAL_HEIGHT = 960;
 
-export const LAKE_HORIZON_Y = 312;
+export const LAKE_HORIZON_Y = 274;
 export const LAKE_SHORE_Y = 798;
 
 export interface ProjectedLakePoint {
@@ -20,7 +20,7 @@ export function projectLakePoint(xNorm: number, depthNorm: number): ProjectedLak
   const clampedDepth = Math.max(0, Math.min(1, depthNorm));
   const nearFactor = 1 - clampedDepth; // 1 = near shore, 0 = horizon
 
-  const y = LAKE_HORIZON_Y + (LAKE_SHORE_Y - LAKE_HORIZON_Y) * Math.pow(nearFactor, 1.45);
+  const y = LAKE_HORIZON_Y + (LAKE_SHORE_Y - LAKE_HORIZON_Y) * Math.pow(nearFactor, 1.25);
   const halfSpanX = 84 + 180 * nearFactor;
   const x = LOGICAL_WIDTH * 0.5 + xNorm * halfSpanX;
   const scale = 0.36 + 0.99 * Math.pow(nearFactor, 1.15);

@@ -7,15 +7,20 @@ describe('castPhysics', () => {
     expect(computeCastTarget({ dxPx: 0, dyPx: -15, durationMs: 200 }, 1)).toBeNull();
   });
 
-  it('casts further when swipe is stronger and rod level is higher', () => {
+  it('casts further when swipe is stronger and rod level is higher, including deliberate long drags', () => {
     const gentle = computeCastTarget({ dxPx: 0, dyPx: -70, durationMs: 450 }, 1, 844);
+    const deliberateLong = computeCastTarget({ dxPx: 0, dyPx: -300, durationMs: 650 }, 1, 844);
     const strong = computeCastTarget({ dxPx: 0, dyPx: -340, durationMs: 180 }, 1, 844);
     const strongLv5 = computeCastTarget({ dxPx: 0, dyPx: -340, durationMs: 180 }, 5, 844);
 
     expect(gentle).not.toBeNull();
+    expect(deliberateLong).not.toBeNull();
     expect(strong).not.toBeNull();
     expect(strongLv5).not.toBeNull();
+    expect(deliberateLong!.depth).toBeGreaterThanOrEqual(0.7);
+    expect(strong!.depth).toBeGreaterThanOrEqual(0.82);
     expect(strong!.depth).toBeGreaterThan(gentle!.depth);
+    expect(strongLv5!.depth).toBeGreaterThanOrEqual(0.95);
     expect(strongLv5!.depth).toBeGreaterThanOrEqual(strong!.depth);
   });
 

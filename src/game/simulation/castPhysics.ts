@@ -30,14 +30,14 @@ export function computeCastTarget(
   const clampedAngle = clamp(rawAngleRad, -maxAngleRad, maxAngleRad);
   const x = clamp((clampedAngle / maxAngleRad) * 0.88, -0.88, 0.88);
 
-  const lengthNorm = clamp(upwardPx / (viewportHeightPx * 0.48), 0.1, 1.0);
-  const speedNorm = clamp((speedPxPerSec - 160) / 1400, 0.05, 1.0);
-  const gesturePower = 0.45 * lengthNorm + 0.55 * speedNorm;
+  const lengthNorm = clamp(upwardPx / (viewportHeightPx * 0.34), 0.12, 1.0);
+  const speedNorm = clamp((speedPxPerSec - 120) / 850, 0.1, 1.0);
+  const gesturePower = clamp(0.68 * lengthNorm + 0.32 * speedNorm, 0.12, 1.0);
 
   const rod = getRodStats(rodLevel);
-  const depth = clamp(0.14 + gesturePower * 0.78 * rod.castPower, 0.14, 0.96);
+  const depth = clamp(0.18 + gesturePower * 0.8 * rod.castPower, 0.18, 0.98);
 
-  const flightDurationSec = clamp(0.42 + depth * 0.38, 0.42, 0.82);
+  const flightDurationSec = clamp(0.42 + depth * 0.42, 0.42, 0.86);
 
   return {
     x,

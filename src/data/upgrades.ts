@@ -1,11 +1,11 @@
 import type { RodUpgradeLevel, TankUpgradeLevel } from '@/game/simulation/types';
 
 export const ROD_UPGRADES: RodUpgradeLevel[] = [
-  { level: 1, castPower: 0.72, control: 1.0, lureAction: 1.0, price: 0 },
-  { level: 2, castPower: 0.82, control: 1.15, lureAction: 1.08, price: 80 },
-  { level: 3, castPower: 0.92, control: 1.3, lureAction: 1.16, price: 200 },
-  { level: 4, castPower: 1.02, control: 1.48, lureAction: 1.25, price: 420 },
-  { level: 5, castPower: 1.12, control: 1.68, lureAction: 1.35, price: 800 },
+  { level: 1, castPower: 0.86, control: 1.0, lureAction: 1.0, price: 0 },
+  { level: 2, castPower: 0.94, control: 1.15, lureAction: 1.08, price: 80 },
+  { level: 3, castPower: 1.02, control: 1.3, lureAction: 1.16, price: 200 },
+  { level: 4, castPower: 1.1, control: 1.48, lureAction: 1.25, price: 420 },
+  { level: 5, castPower: 1.18, control: 1.68, lureAction: 1.35, price: 800 },
 ];
 
 export const TANK_UPGRADES: TankUpgradeLevel[] = [

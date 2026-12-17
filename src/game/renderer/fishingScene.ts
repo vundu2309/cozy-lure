@@ -531,7 +531,7 @@ export function renderFishingScene(
     } else {
       const targetProj = projectLakePoint(state.castTarget.x, state.castTarget.depth);
       const flightT = clampUnit((state.castProgress - 0.26) / 0.74, 0, 1);
-      const arcY = -Math.sin(flightT * Math.PI) * 168;
+      const arcY = -Math.sin(flightT * Math.PI) * (130 + state.castTarget.depth * 115);
       const lx = rodTipX + (targetProj.x - rodTipX) * flightT;
       const ly = rodTipY + (targetProj.y - rodTipY) * flightT + arcY;
       const lureScale = 0.85 * (1 - flightT) + targetProj.scale * flightT;
